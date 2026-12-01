@@ -6,3 +6,6 @@ target/
 *.db
 *.db-shm
 *.db-wal
+
+config.yml
+__pycache__/
