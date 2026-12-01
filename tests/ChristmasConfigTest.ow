@@ -1,0 +1,15 @@
+import "../src/ChristmasConfig.ow"
+
+@Test
+fn exact_chances():
+  set pool: validate_pool([{name: "Common", chance: 90}, {name: "Rare", chance: 10}])
+  call: assert(choose_reward(pool, 0) == "Common")
+  call: assert(choose_reward(pool, 89) == "Common")
+  call: assert(choose_reward(pool, 90) == "Rare")
+  call: assert(choose_reward(pool, 99) == "Rare")
+
+@Test
+fn day_override():
+  set config: validate_config({year: 2026, timezone: "Europe/Paris", "default-rewards": [{name: "Common", chance: 100}], days: {"24": [{name: "Santa", chance: 100}]}})
+  call: assert(roll_reward(config, 24) == "Santa")
+  call: assert(roll_reward(config, 1) == "Common")
