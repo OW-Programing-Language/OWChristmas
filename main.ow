@@ -1,4 +1,5 @@
 # Christmas Advent calendar using OWCord v0.14 and persistent DailyRewards.
+import "src/ChristmasConfig.ow"
 import "@flow/src/App.ow"
 import "@owcord/src/gateway/api/GatewayApi.ow"
 import "@owcord/src/gateway/infra/JvmGateway.ow"
@@ -68,7 +69,7 @@ fn claim_door(bot, daily, event, config):
   if: existing.status == "found"
     call: bot.edit_original(event, "Already collected: " + existing.reward)
     return: 0
-  set reward: extension("owcord.christmas.roll", now.day)
+  set reward: roll_reward(config, now.day)
   # Restrict the claim to the exact clicked date to prevent midnight rollover.
   set result: daily.claim(event.guild_id, event.user_id, config.campaign, config.zone, now.date, now.date, reward)
   if: result.status == "claimed"
@@ -80,7 +81,7 @@ fn claim_door(bot, daily, event, config):
   return: 1
 
 main:
-  set config: json_parse(extension("owcord.christmas.config"))
+  set config: validate_config(yaml_load("rewards.yml"))
   set app: new App()
   call: app.use_native_as(OWCord.JvmGateway, "DISCORD_GATEWAY")
   call: app.use_native_as(OWCord.JvmRest, "DISCORD_REST")
