@@ -33,7 +33,7 @@ fn validate_pool(pool):
     call: assert(len(trim(name)) > 0, "Empty reward name")
     call: assert(len(name) <= 60, "Reward name too long")
     call: assert(index_of(name, "\n") == (0 - 1), "Multiline reward name")
-    call: assert(index_of(name, "\r") == (0 - 1), "Multiline reward name")
+    call: assert(index_of(name, json_parse("\"\\r\"")) == (0 - 1), "Multiline reward name")
     call: assert(map_has(seen, name) == 0, "Duplicate reward name")
     call: map_set(seen, name, 1)
     call: assert(chance >= 1, "Invalid chance")
