@@ -1,0 +1,72 @@
+# Configuration validation and reward selection live entirely in OW.
+fn require_kind(value, kind):
+  call: assert(value_kind(value) == kind, "Invalid configuration value type: expected " + kind)
+  return: value
+
+fn only_keys(value, keys):
+  call: require_kind(value, "map")
+  set actual: map_keys(value)
+  set i: 0
+  while: i < len(actual)
+    set found: false
+    set j: 0
+    while: j < len(keys)
+      if: actual[i] == keys[j]
+        set found: true
+      set j: j + 1
+    call: assert(found, "Unknown configuration key: " + actual[i])
+    set i: i + 1
+  return: 1
+
+fn validate_pool(pool):
+  call: require_kind(pool, "array")
+  call: assert(len(pool) > 0 && len(pool) <= 100, "Expected 1 to 100 rewards")
+  set seen: {}
+  set total: 0
+  set i: 0
+  while: i < len(pool)
+    set reward: pool[i]
+    call: only_keys(reward, ["name", "chance"])
+    set name: require_kind(map_get(reward, "name", 0), "string")
+    set chance: require_kind(map_get(reward, "chance", 0), "int")
+    call: assert(len(trim(name)) > 0 && len(name) <= 60, "Invalid reward name")
+    call: assert(index_of(name, "\n") == -1 && index_of(name, "\r") == -1, "Multiline reward name")
+    call: assert(map_has(seen, name) == false, "Duplicate reward name")
+    call: map_set(seen, name, 1)
+    call: assert(chance >= 1 && chance <= 100, "Invalid chance")
+    set total: total + chance
+    set i: i + 1
+  call: assert(total == 100, "Reward chances must total exactly 100")
+  return: pool
+
+fn choose_reward(pool, ticket):
+  call: assert(ticket >= 0 && ticket < 100, "Invalid reward ticket")
+  set i: 0
+  while: i < len(pool)
+    if: ticket < pool[i].chance
+      return: pool[i].name
+    set ticket: ticket - pool[i].chance
+    set i: i + 1
+  throw: "Invalid reward pool"
+
+fn validate_config(raw):
+  call: only_keys(raw, ["year", "timezone", "default-rewards", "days"])
+  set year: require_kind(map_get(raw, "year", 0), "int")
+  call: assert(year >= 2026 && year <= 9999, "Invalid year")
+  set zone: require_kind(map_get(raw, "timezone", 0), "string")
+  call: assert(len(trim(zone)) > 0, "Invalid timezone")
+  set defaults: validate_pool(map_get(raw, "default-rewards", 0))
+  set days: require_kind(map_get(raw, "days", {}), "map")
+  set keys: map_keys(days)
+  set i: 0
+  while: i < len(keys)
+    set key: keys[i]
+    set day: int(key)
+    call: assert(day >= 1 && day <= 24 && str(day) == key, "Invalid override day")
+    call: validate_pool(map_get(days, key, []))
+    set i: i + 1
+  return: {year: year, zone: zone, campaign: "christmas-" + str(year), start_date: str(year) + "-12-01", end_date: str(year) + "-12-24", defaults: defaults, days: days}
+
+fn roll_reward(config, day):
+  call: assert(day >= 1 && day <= 24, "Invalid day")
+  return: choose_reward(map_get(config.days, str(day), config.defaults), secure_rand(100))
