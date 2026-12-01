@@ -13,39 +13,28 @@ Discord requires an explicit subcommand when a command has subcommands. Reopen t
 
 ## Build and run
 
-Requires JDK 17+, Maven and Git. From the repository root (POSIX shell):
+Requires JDK 17+, Maven, Git and Python 3 (configuration launcher only). From the repository root (POSIX shell):
 
 ```sh
 git clone https://github.com/OW-Programing-Language/ow-lang.git .build/ow-lang
-git -C .build/ow-lang checkout 03ed055a97d052135de3af947877ab1a833eb726
+git -C .build/ow-lang checkout 0ceaac59d7cc8fc47bc81e3c6e8a38bbf7349a3e
 git clone https://github.com/OW-Programing-Language/OWCord.git .build/owcord
 git -C .build/owcord checkout 1955731bdbaf7860cd585faf1b79bc8ab65cfb80
 mvn -f .build/ow-lang/pom.xml -DskipTests install
 mvn -f .build/owcord/runtime-bridge/pom.xml -DskipTests package
-mvn -f runtime-bridge/pom.xml verify
 java -jar .build/ow-lang/target/OwIDE.jar deps install
 java -jar .build/ow-lang/target/OwIDE.jar check main.ow
 ```
 
-Set environment variables (never commit secrets):
-
-```text
-DISCORD_BOT_TOKEN=...
-DISCORD_APPLICATION_ID=...
-DISCORD_GUILD_ID=...
-OWCORD_GATEWAY_INTENTS=1
-OWCORD_STORAGE=sqlite
-OWCORD_STORAGE_SQLITE_PATH=.owcord-data/christmas.db
-OWCORD_CHRISTMAS_CONFIG=rewards.yml
-```
+Copy `config.example.yml` to `config.yml`. Set the Discord application and guild IDs in that file and put your real bot token in the environment variable named by `discord.token-env`. Storage is also configured in YAML. The local configuration is ignored by Git. Never commit actual tokens or database passwords.
 
 Run:
 
 ```sh
-java -cp ".build/ow-lang/target/OwIDE.jar:.build/owcord/runtime-bridge/target/owcord-runtime-0.1.0-SNAPSHOT.jar:runtime-bridge/target/owchristmas-runtime-1.0.0-SNAPSHOT.jar" dev.oreo.Main run main.ow
+python3 run.py
 ```
 
-On Windows use semicolons in the classpath. Invite a dedicated bot with bot and applications.commands scopes; use Gateway interactions (no HTTP interactions endpoint). Keep the database on a persistent volume.
+On Windows use `python run.py`. Invite a dedicated bot with bot and applications.commands scopes; use Gateway interactions (no HTTP interactions endpoint). Keep the database on a persistent volume.
 
 ## Rewards
 
@@ -53,6 +42,6 @@ Edit `rewards.yml`. Each pool must total 100 using positive integer percentages.
 
 ## Verification
 
-CI runs Java probability/configuration tests and OW type-checking. Live Discord clicks require a human test: open today's door, retry it, click an unavailable door, check inventory, restart and verify persistence, and repeat using another account.
+CI runs OW probability/configuration tests and OW type-checking. Live Discord clicks require a human test: open today's door, retry it, click an unavailable door, check inventory, restart and verify persistence, and repeat using another account.
 
-The OW SDK and application have independent release lifecycles. The small Java runtime extension only handles YAML parsing and random draws.
+The OW SDK and application have independent release lifecycles. The application has no Java extension. Reward configuration and selection are OW code using the reusable compiler YAML and secure random APIs. OWCord still uses its existing JVM transport/storage until its native backend is ready. The Python launcher only maps config.yml settings into the SDK process environment.
