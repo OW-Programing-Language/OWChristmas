@@ -57,7 +57,7 @@ fn show_calendar(bot, daily, ui, event, config):
 fn claim_door(bot, daily, event, config):
   call: bot.defer(event, 1)
   set now: daily.calendar(config.zone)
-  if: now.year != config.year or now.month != 12 or now.day > 24
+  if: now.year != config.year || now.month != 12 || now.day > 24
     call: bot.edit_original(event, "The Christmas calendar is closed.")
     return: 0
   set today_id: config.campaign + "-day-" + str(now.day)
