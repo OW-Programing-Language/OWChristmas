@@ -1,0 +1,2 @@
+main:
+  print: json(yaml_load("config.yml"))
