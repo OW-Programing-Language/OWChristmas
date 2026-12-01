@@ -1,0 +1,31 @@
+name: OWChristmas CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: OW-Programing-Language/ow-lang
+          ref: 03ed055a97d052135de3af947877ab1a833eb726
+          path: .build/ow-lang
+      - uses: actions/checkout@v4
+        with:
+          repository: OW-Programing-Language/OWCord
+          ref: 1955731bdbaf7860cd585faf1b79bc8ab65cfb80
+          path: .build/owcord
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: mvn -B -ntp -f .build/ow-lang/pom.xml -DskipTests install
+      - run: mvn -B -ntp -f .build/owcord/runtime-bridge/pom.xml -DskipTests package
+      - run: mvn -B -ntp -f runtime-bridge/pom.xml verify
+      - run: java -jar .build/ow-lang/target/OwIDE.jar deps install
+      - run: java -jar .build/ow-lang/target/OwIDE.jar check main.ow
