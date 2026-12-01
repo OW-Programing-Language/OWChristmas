@@ -1,0 +1,15 @@
+# Copy to config.yml (ignored by Git). Store the actual token in the named environment variable.
+discord:
+  token-env: DISCORD_BOT_TOKEN
+  application-id: "YOUR_APPLICATION_ID"
+  guild-id: "YOUR_GUILD_ID"
+  gateway-intents: "1"
+storage:
+  provider: sqlite
+  sqlite-path: .owcord-data/christmas.db
+  # For server databases, use the relevant URI/credentials:
+  # jdbc-url: "jdbc:postgresql://localhost:5432/owcord"
+  # user: "owcord"
+  # password-env: OWCORD_STORAGE_PASSWORD
+  # mongo-uri: "mongodb://localhost:27017"
+  # mongo-database: "owcord"
