@@ -1,0 +1,6 @@
+import "@owcord/src/scheduling/DailyRewards.ow"
+
+main:
+  set daily: new DailyRewards()
+  set records: daily.history("1", "1", "owchristmas-init", "2026-12-01", "2026-12-24")
+  call: assert(len(records) >= 0)
