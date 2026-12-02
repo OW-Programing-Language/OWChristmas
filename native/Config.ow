@@ -1,0 +1,120 @@
+import "@owsystem/native-system/Extra.ow"
+
+fn christmas_number(n int) -> string:
+  return: system_owned_text(ow_sys_format_int(n))
+
+fn christmas_bootstrap() -> int:
+  if: ow_sys_write_new("config.yml","# Copy to config.yml (ignored by Git). Store the actual token in the named environment variable.\ndiscord:\n  token-env: DISCORD_BOT_TOKEN\n  application-id: \"YOUR_APPLICATION_ID\"\n  guild-id: \"YOUR_GUILD_ID\"\n  gateway-intents: \"1\"\nstorage:\n  provider: sqlite\n  sqlite-path: .owcord-data/christmas.db\n  # For server databases, use the relevant URI/credentials:\n  # jdbc-url: \"jdbc:postgresql://localhost:5432/owcord\"\n  # user: \"owcord\"\n  # password-env: OWCORD_STORAGE_PASSWORD\n  # mongo-uri: \"mongodb://localhost:27017\"\n  # mongo-database: \"owcord\"\n") < 0
+    return: 0
+  if: ow_sys_write_new("rewards.yml","# One virtual reward per day. Each pool must total exactly 100%.\nyear: 2026\ntimezone: Europe/Paris\ndefault-rewards:\n  - name: \"100 Coins\"\n    chance: 60\n  - name: \"500 Coins\"\n    chance: 25\n  - name: \"Rare Christmas Crate\"\n    chance: 10\n  - name: \"Legendary Christmas Crate\"\n    chance: 5\n# Optional daily overrides replace the default pool.\ndays:\n  24:\n    - name: \"Christmas Mega Gift\"\n      chance: 70\n    - name: \"Legendary Christmas Crate\"\n      chance: 25\n    - name: \"Santa's Golden Gift\"\n      chance: 5\n") < 0
+    return: 0
+  if: ow_sys_mkdir(".owcord-data") != 0
+    return: 0
+  return: 1
+
+fn christmas_yaml(path string) -> ptr:
+  return: ow_sys_yaml_parse(system_owned_text(ow_sys_read_text(path)))
+
+fn christmas_get(doc ptr,node int,key string) -> string:
+  return: system_text(ow_sys_yaml_scalar(doc,ow_sys_yaml_get(doc,node,key)))
+
+fn christmas_year(doc ptr) -> int:
+  return: ow_sys_parse_int(christmas_get(doc,ow_sys_yaml_root(doc),"year"))
+
+fn christmas_zone(doc ptr) -> string:
+  return: christmas_get(doc,ow_sys_yaml_root(doc),"timezone")
+
+fn christmas_pool(doc ptr,day int) -> int:
+  set root: ow_sys_yaml_root(doc)
+  set days: ow_sys_yaml_get(doc,root,"days")
+  if: days != 0
+    set override: ow_sys_yaml_get(doc,days,christmas_number(day))
+    if: override != 0
+      return: override
+  return: ow_sys_yaml_get(doc,root,"default-rewards")
+
+fn christmas_valid_pool(doc ptr,pool int) -> int:
+  if: ow_sys_yaml_kind(doc,pool) != 2
+    return: 0
+  set names: array(100,"")
+  set total: 0
+  set i: 0
+  set node: ow_sys_yaml_at(doc,pool,i)
+  while: node != 0
+    if: i >= 100
+      return: 0
+    if: ow_sys_yaml_kind(doc,node) != 3
+      return: 0
+    set name: christmas_get(doc,node,"name")
+    set chance: ow_sys_parse_int(christmas_get(doc,node,"chance"))
+    if: len(name) < 1
+      return: 0
+    if: len(name) > 60
+      return: 0
+    if: chance < 1
+      return: 0
+    if: chance > 100
+      return: 0
+    set j: 0
+    while: j < i
+      if: names[j] == name
+        return: 0
+      set j: j+1
+    set names[i]: name
+    set total: total+chance
+    set i: i+1
+    set node: ow_sys_yaml_at(doc,pool,i)
+  if: total != 100
+    return: 0
+  return: 1
+
+fn christmas_validate(doc ptr) -> int:
+  if: doc == native_null()
+    return: 0
+  set year: christmas_year(doc)
+  if: year < 2026
+    return: 0
+  if: year > 9999
+    return: 0
+  set zone: ow_sys_calendar_date(christmas_zone(doc))
+  if: zone == native_null()
+    return: 0
+  call: ow_sys_free(zone)
+  set day: 1
+  while: day <= 24
+    if: christmas_valid_pool(doc,christmas_pool(doc,day)) != 1
+      return: 0
+    set day: day+1
+  return: 1
+
+fn christmas_choose(doc ptr,day int,ticket int) -> string:
+  if: ticket < 0
+    return: ""
+  if: ticket >= 100
+    return: ""
+  set pool: christmas_pool(doc,day)
+  set i: 0
+  set node: ow_sys_yaml_at(doc,pool,i)
+  while: node != 0
+    set chance: ow_sys_parse_int(christmas_get(doc,node,"chance"))
+    if: ticket < chance
+      return: christmas_get(doc,node,"name")
+    set ticket: ticket-chance
+    set i: i+1
+    set node: ow_sys_yaml_at(doc,pool,i)
+  return: ""
+
+fn christmas_date(year int,day int) -> string:
+  if: day < 10
+    return: christmas_number(year) + "-12-0" + christmas_number(day)
+  return: christmas_number(year) + "-12-" + christmas_number(day)
+
+fn christmas_today(doc ptr) -> int:
+  set date: system_owned_text(ow_sys_calendar_date(christmas_zone(doc)))
+  set year: christmas_year(doc)
+  set day: 1
+  while: day <= 24
+    if: date == christmas_date(year,day)
+      return: day
+    set day: day+1
+  return: 0

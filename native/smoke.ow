@@ -1,0 +1,51 @@
+import "Calendar.ow"
+
+main:
+  set doc: ow_sys_yaml_parse("year: 2026\ntimezone: Europe/Paris\ndefault-rewards:\n  - name: First\n    chance: 60\n  - name: Second\n    chance: 40\ndays:\n  24:\n    - name: Eve\n      chance: 100\n")
+  if: christmas_validate(doc) != 1
+    call: ow_sys_fail("Native smoke assertion 1 failed")
+    return: 1
+  if: christmas_choose(doc,1,59) != "First"
+    call: ow_sys_fail("Native smoke assertion 2 failed")
+    return: 1
+  if: christmas_choose(doc,1,60) != "Second"
+    call: ow_sys_fail("Native smoke assertion 3 failed")
+    return: 1
+  if: christmas_choose(doc,24,99) != "Eve"
+    call: ow_sys_fail("Native smoke assertion 4 failed")
+    return: 1
+  set db: compatible_rewards_open(":memory:")
+  if: db == native_null()
+    call: ow_sys_fail("Native smoke assertion 5 failed")
+    return: 1
+  if: compatible_reward_claim(db,"123","456","christmas-2026","2026-12-01","Existing gift") != 1
+    call: ow_sys_fail("Native smoke assertion 6 failed")
+    return: 1
+  set calendar: ow_sys_json_parse(christmas_calendar(doc,db,"123","456"))
+  if: calendar == native_null()
+    call: ow_sys_fail("Native smoke assertion 7 failed")
+    return: 1
+  set rows: ow_sys_json_get(calendar,"components")
+  if: ow_sys_json_size(rows) != 5
+    call: ow_sys_fail("Native smoke assertion 8 failed")
+    return: 1
+  set buttons: ow_sys_json_get(ow_sys_json_at(rows,0),"components")
+  if: ow_sys_json_size(buttons) != 5
+    call: ow_sys_fail("Native smoke assertion 9 failed")
+    return: 1
+  if: system_json_int(ow_sys_json_at(buttons,0),"style") != 3
+    call: ow_sys_fail("Native smoke assertion 10 failed")
+    return: 1
+  call: ow_sys_json_close(calendar)
+  set inventory_json: christmas_inventory(doc,db,"123","456")
+  set inv: ow_sys_json_parse(inventory_json)
+  if: inv == native_null()
+    call: ow_sys_fail("Invalid inventory JSON: " + inventory_json)
+    return: 1
+  if: system_json_string(inv,"content") != "Christmas inventory\n2026-12-01 — Existing gift"
+    call: ow_sys_fail("Inventory fixture mismatch: " + inventory_json)
+    return: 1
+  call: ow_sys_json_close(inv)
+  call: ow_sys_sqlite_close(db)
+  call: ow_sys_yaml_close(doc)
+  print: "OWCHRISTMAS_NATIVE_SMOKE_PASS"
