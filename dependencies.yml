@@ -10,4 +10,4 @@ dependencies:
   - name: owcord
     repository: github
     path: OW-Programing-Language/OWCord
-    version: 302f8a880047ceea5fa2089469179c401af66604
+    version: eeff8377204861915725ec49f7f9eb51ce7525ad
