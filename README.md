@@ -33,7 +33,7 @@ Requires JDK 17+, Maven, Git and Python 3 (configuration launcher only). From th
 git clone https://github.com/OW-Programing-Language/ow-lang.git .build/ow-lang
 git -C .build/ow-lang checkout 0ceaac59d7cc8fc47bc81e3c6e8a38bbf7349a3e
 git clone https://github.com/OW-Programing-Language/OWCord.git .build/owcord
-git -C .build/owcord checkout 1955731bdbaf7860cd585faf1b79bc8ab65cfb80
+git -C .build/owcord checkout 302f8a880047ceea5fa2089469179c401af66604
 mvn -f .build/ow-lang/pom.xml -DskipTests install
 mvn -f .build/owcord/runtime-bridge/pom.xml -DskipTests package
 java -jar .build/ow-lang/target/OwIDE.jar deps install
