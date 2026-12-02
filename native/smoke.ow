@@ -37,9 +37,13 @@ main:
     call: ow_sys_fail("Native smoke assertion 10 failed")
     return: 1
   call: ow_sys_json_close(calendar)
-  set inv: ow_sys_json_parse(christmas_inventory(doc,db,"123","456"))
+  set inventory_json: christmas_inventory(doc,db,"123","456")
+  set inv: ow_sys_json_parse(inventory_json)
+  if: inv == native_null()
+    call: ow_sys_fail("Invalid inventory JSON: " + inventory_json)
+    return: 1
   if: system_json_string(inv,"content") != "Christmas inventory\n2026-12-01 — Existing gift"
-    call: ow_sys_fail("Inventory fixture mismatch: " + system_json_string(inv,"content"))
+    call: ow_sys_fail("Inventory fixture mismatch: " + inventory_json)
     return: 1
   call: ow_sys_json_close(inv)
   call: ow_sys_sqlite_close(db)
