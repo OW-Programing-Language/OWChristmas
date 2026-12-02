@@ -11,7 +11,21 @@ Standalone Christmas Advent calendar Discord bot written in OW, powered by [OWCo
 
 Discord requires an explicit subcommand when a command has subcommands. Reopen the calendar to refresh claimed-door colors. Rewards are virtual inventory entries, not external economy or Minecraft fulfillment.
 
-## Build and run
+## Run the standalone release
+
+Download the executable matching your OS and CPU from [Releases](https://github.com/OW-Programing-Language/OWChristmas/releases). No separately installed Java, Python, Maven or Git is required for the packaged executable.
+
+Put the executable in a writable directory and run it (on Linux/macOS, first use `chmod +x OWChristmas-*`). You can also run it with `--init` to initialize local files without connecting to Discord.
+
+On first launch it creates:
+- `config.yml` — Discord IDs, token environment variable name and storage settings.
+- `rewards.yml` — editable reward probabilities.
+- `.owcord-data/christmas.db` — real SQLite database (default provider).
+- `.owchristmas-runtime/` — versioned bundled Java and OW application/runtime files.
+
+Existing configuration and reward data are preserved on subsequent launches. Edit `config.yml`, set the bot token in the configured environment variable, and launch the executable again. Back up the database before upgrading. Keep the executable in a writable location; on macOS, the unsigned command-line executable may require local Gatekeeper approval.
+
+## Build and run from source
 
 Requires JDK 17+, Maven, Git and Python 3 (configuration launcher only). From the repository root (POSIX shell):
 
