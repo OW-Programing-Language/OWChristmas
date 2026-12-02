@@ -1,0 +1,17 @@
+format: 1
+repositories:
+  - id: github
+    url: https://github.com
+dependencies:
+  - name: owsystem
+    repository: github
+    path: OW-Programing-Language/ow-lang
+    version: 672b276939a94ddf67057ab9922b7a2051433538
+  - name: flow
+    repository: github
+    path: OW-Programing-Language/flOW---OW-Modular-Framework
+    version: 1f5921c585c3226abd56a350d0077895ded6277a
+  - name: owcord
+    repository: github
+    path: OW-Programing-Language/OWCord
+    version: 620c256622edf43b04c5f59d72614bb1bfe7e177
