@@ -1,0 +1,129 @@
+name: OWChristmas standalone release
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/release.yml'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release tag (vMAJOR.MINOR.PATCH)
+        required: true
+        default: v1.0.0
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ inputs.version || 'v1.0.0' }}
+  cancel-in-progress: false
+env:
+  VERSION: ${{ inputs.version || 'v1.0.0' }}
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            asset: OWChristmas-linux-x64
+            arch: amd64
+          - os: windows-latest
+            asset: OWChristmas-windows-x64.exe
+            arch: amd64
+          - os: macos-15-intel
+            asset: OWChristmas-macos-x64
+            arch: amd64
+          - os: macos-14
+            asset: OWChristmas-macos-arm64
+            arch: arm64
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: OW-Programing-Language/ow-lang
+          ref: 0ceaac59d7cc8fc47bc81e3c6e8a38bbf7349a3e
+          path: .build/ow-lang
+      - uses: actions/checkout@v4
+        with:
+          repository: OW-Programing-Language/OWCord
+          ref: 1955731bdbaf7860cd585faf1b79bc8ab65cfb80
+          path: .build/owcord
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate release version
+        run: |
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+      - name: Build pinned compiler and OWCord SDK
+        run: |
+          mvn -B -ntp -f .build/ow-lang/pom.xml -DskipTests install
+          mvn -B -ntp -f .build/owcord/runtime-bridge/pom.xml verify
+      - name: Test OW application
+        run: |
+          java -jar .build/ow-lang/target/OwIDE.jar deps install
+          java -jar .build/ow-lang/target/OwIDE.jar check main.ow
+          java -jar .build/ow-lang/target/OwIDE.jar test tests/
+          java -jar .build/ow-lang/target/OwIDE.jar check tools/init_storage.ow
+      - name: Build platform-specific Java image
+        run: |
+          jlink --add-modules java.se,jdk.crypto.ec,jdk.unsupported,jdk.zipfs,jdk.charsets,jdk.localedata,jdk.management,jdk.management.agent,jdk.naming.dns,jdk.net,jdk.compiler --strip-debug --no-header-files --no-man-pages --compress=2 --output .build/java-runtime
+      - name: Create standalone executable
+        env:
+          GOARCH: ${{ matrix.arch }}
+          CGO_ENABLED: '0'
+          ASSET: ${{ matrix.asset }}
+        run: |
+          python tools/package_release.py
+          mkdir -p dist
+          go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o "dist/$ASSET" launcher/main.go
+      - name: Smoke test extracted executable with no bot credentials
+        env:
+          ASSET: ${{ matrix.asset }}
+        run: |
+          mkdir -p .build/standalone-smoke
+          cp "dist/$ASSET" ".build/standalone-smoke/$ASSET"
+          cd .build/standalone-smoke
+          "./$ASSET" --init
+          test -f config.yml
+          test -f rewards.yml
+          python -c "from pathlib import Path; import sqlite3; p=Path('.owcord-data/christmas.db'); assert p.read_bytes()[:16] == b'SQLite format 3\x00'; c=sqlite3.connect(p); assert c.execute('SELECT name FROM sqlite_master WHERE type=?', ('table',)).fetchall(); c.close()"
+          printf '\n# preserve-config\n' >> config.yml
+          printf '\n# preserve-rewards\n' >> rewards.yml
+          "./$ASSET" --init
+          grep -q preserve-config config.yml
+          grep -q preserve-rewards rewards.yml
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: dist/${{ matrix.asset }}
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish stable GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd dist
+          sha256sum OWChristmas-* > SHA256SUMS.txt
+          gh release create "$VERSION" --target "$GITHUB_SHA" --title "OWChristmas $VERSION" --notes "Standalone Discord Advent calendar bot for Windows x64, Linux x64 and macOS Intel/Apple Silicon. First launch extracts editable config.yml, rewards.yml and initializes SQLite. Configure Discord IDs and token environment variable before connecting. Includes a bundled Java runtime; no separate Java or Python installation needed." OWChristmas-* SHA256SUMS.txt
