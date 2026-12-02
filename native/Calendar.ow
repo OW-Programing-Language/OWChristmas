@@ -1,0 +1,118 @@
+import "Config.ow"
+import "@owcord/native/CompatibleRewards.ow"
+import "@owcord/native/NativeInteractions.ow"
+
+fn christmas_campaign(doc ptr) -> string:
+  return: "christmas-" + christmas_number(christmas_year(doc))
+
+fn christmas_button(id string,label string,style int) -> string:
+  return: "{\"type\":2,\"style\":" + christmas_number(style) + ",\"custom_id\":" + system_json_quote(id) + ",\"label\":" + system_json_quote(label) + "}"
+
+fn christmas_calendar(doc ptr,db ptr,guild string,user string) -> string:
+  set today: christmas_today(doc)
+  set year: christmas_year(doc)
+  set campaign: christmas_campaign(doc)
+  set components: "["
+  set day: 1
+  while: day <= 24
+    if: day != 1
+      set components: components + ","
+    set components: components + "{\"type\":1,\"components\":["
+    set col: 0
+    while: col < 5
+      if: col != 0
+        set components: components + ","
+      if: day == 25
+        set components: components + christmas_button(campaign+"-inventory","Inventory",2)
+      else:
+        set style: 2
+        set label: "Locked " + christmas_number(day)
+        if: day == today
+          set style: 1
+          set label: "Gift " + christmas_number(day)
+        if: compatible_reward_lookup(db,guild,user,campaign,christmas_date(year,day)) != ""
+          set style: 3
+          set label: "Claimed " + christmas_number(day)
+        set components: components + christmas_button(campaign+"-day-"+christmas_number(day),label,style)
+      set col: col+1
+      set day: day+1
+    set components: components + "]}"
+  return: "{\"flags\":64,\"embeds\":[{\"title\":\"Christmas Calendar " + christmas_number(year) + "\",\"description\":\"Open today's gift! One reward per day.\",\"color\":2263842}],\"components\":" + components + "]}"
+
+fn christmas_inventory(doc ptr,db ptr,guild string,user string) -> string:
+  set year: christmas_year(doc)
+  set campaign: christmas_campaign(doc)
+  set body: "Christmas inventory"
+  set day: 1
+  while: day <= 24
+    set date: christmas_date(year,day)
+    set reward: compatible_reward_lookup(db,guild,user,campaign,date)
+    if: reward != ""
+      set body: body + "\n" + date + " — " + reward
+    set day: day+1
+  return: native_private_text(body)
+
+fn christmas_claim(doc ptr,db ptr,guild string,user string,custom string) -> string:
+  set today: christmas_today(doc)
+  set campaign: christmas_campaign(doc)
+  if: today == 0
+    return: native_private_text("The Christmas calendar is closed.")
+  if: custom != campaign + "-day-" + christmas_number(today)
+    return: native_private_text("You can only open today's gift.")
+  set date: christmas_date(christmas_year(doc),today)
+  set existing: compatible_reward_lookup(db,guild,user,campaign,date)
+  if: existing != ""
+    return: native_private_text("Already collected: " + existing)
+  set reward: christmas_choose(doc,today,ow_sys_secure_rand(100))
+  if: reward == ""
+    return: native_private_text("Reward temporarily unavailable.")
+  if: christmas_today(doc) != today
+    return: native_private_text("The date changed. Reopen the calendar.")
+  set result: compatible_reward_claim(db,guild,user,campaign,date,reward)
+  if: result < 0
+    return: native_private_text("Reward storage temporarily unavailable.")
+  set stored: compatible_reward_lookup(db,guild,user,campaign,date)
+  if: result == 0
+    return: native_private_text("Already collected: " + stored)
+  return: native_private_text("You won: " + stored + "! Saved in /christmas inventory.")
+
+fn christmas_command_schema() -> string:
+  return: "{\"name\":\"christmas\",\"description\":\"Christmas Advent event\",\"type\":1,\"options\":[{\"type\":1,\"name\":\"calendar\",\"description\":\"Open your Christmas calendar\"},{\"type\":1,\"name\":\"inventory\",\"description\":\"See your collected gifts\"}]}"
+
+fn christmas_handle(doc ptr,db ptr,guild string,event ptr) -> int:
+  if: system_json_string(event,"guild_id") != guild
+    return: 0
+  set user: native_interaction_user(event)
+  set id: system_json_string(event,"id")
+  set token: system_json_string(event,"token")
+  if: user == ""
+    return: 0
+  if: id == ""
+    return: 0
+  if: token == ""
+    return: 0
+  set kind: system_json_int(event,"type")
+  set data: ow_sys_json_get(event,"data")
+  set response: ""
+  if: kind == 2
+    if: system_json_string(data,"name") != "christmas"
+      return: 0
+    set sub: system_json_string(ow_sys_json_at(ow_sys_json_get(data,"options"),0),"name")
+    if: sub == "calendar"
+      set response: christmas_calendar(doc,db,guild,user)
+    else if: sub == "inventory"
+      set response: christmas_inventory(doc,db,guild,user)
+  else if: kind == 3
+    set custom: system_json_string(data,"custom_id")
+    if: custom == christmas_campaign(doc)+"-inventory"
+      set response: christmas_inventory(doc,db,guild,user)
+    else:
+      set response: christmas_claim(doc,db,guild,user,custom)
+  if: response == ""
+    return: 0
+  set status: native_interaction_reply(id,token,response)
+  if: status < 200
+    print: "Discord interaction failed"
+  else if: status >= 300
+    print: "Discord interaction rejected"
+  return: status
