@@ -6,7 +6,7 @@ dependencies:
   - name: owsystem
     repository: github
     path: OW-Programing-Language/ow-lang
-    version: 299280096915717bc6aca09ea59169ee2f3d55dd
+    version: ca0816152a35041cec8c265af57aacb387baf5d6
   - name: flow
     repository: github
     path: OW-Programing-Language/flOW---OW-Modular-Framework
