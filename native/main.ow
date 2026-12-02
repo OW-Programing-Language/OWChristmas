@@ -1,0 +1,207 @@
+import "Calendar.ow"
+import "@owcord/native/NativeGateway.ow"
+import "@flow/src/native/Flow.ow"
+
+# Single-shard experimental native session. No JVM or Go launcher.
+# Retain a session ID and sequence for resumable disconnects. The caller
+# supervises bounded reconnect attempts; no credentials are printed.
+fn christmas_session(socket ptr,token string,intents int,doc ptr,db ptr,guild string,state array,session string_array) -> int:
+  set interval: native_gateway_interval(native_gateway_message(socket,15000))
+  if: interval == 0
+    return: 0-1
+  set payload: native_gateway_identify(token,intents)
+  if: session[0] != ""
+    set payload: native_gateway_resume(token,session[0],state[0])
+  if: native_gateway_send(socket,payload) != 0
+    return: 0-1
+  set state[1]: 0
+  set heartbeat: ow_sys_monotonic_ms() + ow_sys_secure_rand(interval)
+  set message: ""
+  set ready: 0
+  set started: ow_sys_monotonic_ms()
+  while: 1 == 1
+    set now: ow_sys_monotonic_ms()
+    if: ready == 0
+      if: now - started > 30000
+        return: 0-1
+    if: now >= heartbeat
+      if: state[1] == 1
+        return: 0-1
+      if: native_gateway_send_heartbeat(socket,state) != 0
+        return: 0-1
+      set heartbeat: now + interval
+    set status: native_gateway_poll(socket)
+    if: status < 0
+      return: 0-1
+    if: status == 0
+      call: ow_sys_sleep_ms(20)
+    else:
+      set flags: ow_sys_ws_flags(socket)
+      if: native_gateway_flag(flags,8) == 1
+        # A close frame may be terminal. Stop rather than endlessly Identify.
+        return: 0-3
+      if: native_gateway_flag(flags,2) == 1
+        return: 0-3
+      if: native_gateway_flag(flags,16) == 0
+        if: native_gateway_flag(flags,64) == 0
+          set message: message + native_gateway_chunk(socket)
+          if: len(message) > 4194304
+            return: 0-3
+          if: ow_sys_ws_more(socket) == 0
+            if: native_gateway_flag(flags,4) == 0
+              set event: ow_sys_json_parse(message)
+              set message: ""
+              if: event == native_null()
+                return: 0-3
+              set action: native_gateway_event(state,event)
+              if: action < 0
+                call: ow_sys_json_close(event)
+                return: action
+              if: action == 2
+                if: native_gateway_send_heartbeat(socket,state) != 0
+                  call: ow_sys_json_close(event)
+                  return: 0-1
+              if: action == 1
+                set kind: system_json_string(event,"t")
+                set data: ow_sys_json_get(event,"d")
+                if: kind == "READY"
+                  set session[0]: system_json_string(data,"session_id")
+                  set ready: 1
+                  print: "CHRISTMAS_BOT_READY"
+                else if: kind == "RESUMED"
+                  set ready: 1
+                  print: "CHRISTMAS_BOT_RESUMED"
+                else if: kind == "INTERACTION_CREATE"
+                  if: ready == 1
+                    call: christmas_handle(doc,db,guild,data)
+              call: ow_sys_json_close(event)
+  return: 0
+
+fn christmas_budget(token string) -> int:
+  set response: native_rest_request("GET","gateway/bot",token,"")
+  if: response == native_null()
+    return: 0
+  if: native_rest_status(response) != 200
+    call: native_rest_close(response)
+    return: 0
+  set doc: ow_sys_json_parse(native_rest_body(response))
+  call: native_rest_close(response)
+  if: doc == native_null()
+    return: 0
+  set shards: system_json_int(doc,"shards")
+  set remaining: system_json_int(ow_sys_json_get(doc,"session_start_limit"),"remaining")
+  call: ow_sys_json_close(doc)
+  if: shards != 1
+    return: 0
+  if: remaining < 1
+    return: 0
+  return: 1
+
+fn christmas_run(doc ptr,db ptr,config ptr) -> int:
+  if: ow_sys_ws_available() != 1
+    print: "Native build requires a libcurl with WSS enabled"
+    return: 1
+  set discord: ow_sys_yaml_get(config,ow_sys_yaml_root(config),"discord")
+  set token: system_text(ow_sys_env(christmas_get(config,discord,"token-env")))
+  set app: christmas_get(config,discord,"application-id")
+  set guild: christmas_get(config,discord,"guild-id")
+  set intents: ow_sys_parse_int(christmas_get(config,discord,"gateway-intents"))
+  if: token == ""
+    print: "Configure the Discord token environment variable"
+    return: 1
+  if: app == "YOUR_APPLICATION_ID"
+    print: "Configure Discord application ID"
+    return: 1
+  if: guild == "YOUR_GUILD_ID"
+    print: "Configure Discord guild ID"
+    return: 1
+  if: intents < 0
+    return: 1
+  if: christmas_budget(token) != 1
+    print: "Discord Gateway discovery failed or single-shard budget unavailable"
+    return: 1
+  set registered: native_rest_command(token,app,guild,christmas_command_schema())
+  if: registered < 200
+    print: "Discord command registration failed"
+    return: 1
+  if: registered >= 300
+    print: "Discord command registration rejected"
+    print: registered
+    return: 1
+  set session: array(1,"")
+  set state: native_gateway_state()
+  set attempts: 0
+  while: attempts < 5
+    set socket: native_gateway_open()
+    if: socket != native_null()
+      set result: christmas_session(socket,token,intents,doc,db,guild,state,session)
+      call: native_gateway_close(socket)
+      if: result == 0-3
+        return: 1
+      if: result == 0-2
+        set session[0]: ""
+        set state[0]: 0-1
+      if: result == 0
+        return: 0
+    set attempts: attempts+1
+    call: ow_sys_sleep_ms(6000*attempts)
+    if: session[0] == ""
+      if: christmas_budget(token) != 1
+        return: 1
+  return: 1
+
+main:
+  if: christmas_bootstrap() != 1
+    return: 1
+  set rewards: christmas_yaml("rewards.yml")
+  if: christmas_validate(rewards) != 1
+    call: ow_sys_yaml_close(rewards)
+    print: "Invalid rewards.yml"
+    return: 1
+  set config: christmas_yaml("config.yml")
+  if: config == native_null()
+    call: ow_sys_yaml_close(rewards)
+    return: 1
+  set storage: ow_sys_yaml_get(config,ow_sys_yaml_root(config),"storage")
+  if: christmas_get(config,storage,"provider") != "sqlite"
+    print: "Experimental native backend supports SQLite only"
+    call: ow_sys_yaml_close(config)
+    call: ow_sys_yaml_close(rewards)
+    return: 1
+  set graph: flow_native_graph()
+  set names: array(33,"")
+  set contracts: flow_native_contracts()
+  set bot: flow_native_register_as(graph,names,contracts,"bot",1)
+  set net: flow_native_register_as(graph,names,contracts,"network",2)
+  set store: flow_native_register_as(graph,names,contracts,"storage",3)
+  call: flow_native_require(graph,names,"bot","network")
+  call: flow_native_require(graph,names,"bot","storage")
+  set plan: flow_native_plan(graph)
+  set life: flow_native_lifecycle()
+  call: flow_native_begin(life,plan)
+  if: ow_sys_net_init() != 0
+    call: ow_sys_yaml_close(config)
+    call: ow_sys_yaml_close(rewards)
+    return: 1
+  call: flow_native_started(life,plan,net,0)
+  set db: compatible_rewards_open(christmas_get(config,storage,"sqlite-path"))
+  if: db == native_null()
+    call: ow_sys_net_cleanup()
+    call: ow_sys_yaml_close(config)
+    call: ow_sys_yaml_close(rewards)
+    return: 1
+  call: flow_native_started(life,plan,store,0)
+  set result: 1
+  if: flow_native_inject(graph,names,contracts,plan,life,bot,"network",2) == net
+    if: flow_native_inject(graph,names,contracts,plan,life,bot,"storage",3) == store
+      call: flow_native_started(life,plan,bot,0)
+      if: system_text(ow_sys_env("OWCHRISTMAS_INIT_ONLY")) == "1"
+        print: "OWCHRISTMAS_NATIVE_INIT_PASS"
+        set result: 0
+      else:
+        set result: christmas_run(rewards,db,config)
+  call: ow_sys_sqlite_close(db)
+  call: ow_sys_net_cleanup()
+  call: ow_sys_yaml_close(config)
+  call: ow_sys_yaml_close(rewards)
+  return: result
