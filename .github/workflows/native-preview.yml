@@ -1,0 +1,63 @@
+name: OWChristmas LLVM native preview
+on:
+  pull_request:
+    paths: ['native/**', '.github/workflows/native-preview.yml']
+  push:
+    paths: ['native/**', '.github/workflows/native-preview.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: OW-Programing-Language/ow-lang
+          ref: 672b276939a94ddf67057ab9922b7a2051433538
+          path: .build/ow-lang
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: sudo apt-get update && sudo apt-get install -y clang pkg-config libyaml-dev libcurl4-openssl-dev libssl-dev libsqlite3-dev libjson-c-dev tzdata
+      - run: mvn -B -ntp -f .build/ow-lang/pom.xml -DskipTests package
+      - name: Compile full bot and native smoke tests
+        run: |
+          set -euxo pipefail
+          mkdir -p dist
+          java -jar .build/ow-lang/target/OwIDE.jar deps install native
+          java -jar .build/ow-lang/target/OwIDE.jar llvm native/smoke.ow /tmp/owchristmas-smoke.ll
+          clang -g -fsanitize=address,undefined /tmp/owchristmas-smoke.ll .build/ow-lang/native-system/ow_system.c .build/ow-lang/native-system/ow_system_extra.c $(pkg-config --cflags --libs yaml-0.1 libcurl openssl sqlite3 json-c) -o /tmp/owchristmas-smoke
+          /tmp/owchristmas-smoke
+          java -jar .build/ow-lang/target/OwIDE.jar llvm native/main.ow /tmp/owchristmas.ll
+          clang -g -fsanitize=address,undefined /tmp/owchristmas.ll .build/ow-lang/native-system/ow_system.c .build/ow-lang/native-system/ow_system_extra.c $(pkg-config --cflags --libs yaml-0.1 libcurl openssl sqlite3 json-c) -o /tmp/owchristmas-test
+          clang -O2 /tmp/owchristmas.ll .build/ow-lang/native-system/ow_system.c .build/ow-lang/native-system/ow_system_extra.c $(pkg-config --cflags --libs yaml-0.1 libcurl openssl sqlite3 json-c) -o dist/OWChristmas-native-linux-x64
+      - name: First run and persistence (no credentials, no JVM)
+        run: |
+          set -euxo pipefail
+          mkdir -p /tmp/owchristmas-init
+          cd /tmp/owchristmas-init
+          OWCHRISTMAS_INIT_ONLY=1 /tmp/owchristmas-test
+          test -f config.yml
+          test -f rewards.yml
+          python3 -c "import sqlite3; c=sqlite3.connect('.owcord-data/christmas.db'); assert c.execute('SELECT name FROM sqlite_master WHERE name=?', ('owcord_daily_records',)).fetchone()"
+          printf '\n# preserve-config\n' >> config.yml
+          printf '\n# preserve-rewards\n' >> rewards.yml
+          OWCHRISTMAS_INIT_ONLY=1 /tmp/owchristmas-test
+          grep -q preserve-config config.yml
+          grep -q preserve-rewards rewards.yml
+      - name: Report binary footprint and dependencies
+        run: |
+          file dist/OWChristmas-native-linux-x64
+          ls -lh dist/OWChristmas-native-linux-x64
+          ldd dist/OWChristmas-native-linux-x64
+          if ldd dist/OWChristmas-native-linux-x64 | grep -i libjvm; then exit 1; fi
+          cd "$(mktemp -d)"
+          OWCHRISTMAS_INIT_ONLY=1 /usr/bin/time -v "$GITHUB_WORKSPACE/dist/OWChristmas-native-linux-x64"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OWChristmas-native-linux-x64-preview
+          path: dist/OWChristmas-native-linux-x64
+          if-no-files-found: error
