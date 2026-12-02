@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: OW-Programing-Language/ow-lang
-          ref: 672b276939a94ddf67057ab9922b7a2051433538
+          ref: 299280096915717bc6aca09ea59169ee2f3d55dd
           path: .build/ow-lang
       - uses: actions/setup-java@v4
         with:
