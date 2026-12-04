@@ -5,7 +5,7 @@ import "@flow/src/native/Flow.ow"
 # Single-shard experimental native session. No JVM or Go launcher.
 # Retain a session ID and sequence for resumable disconnects. The caller
 # supervises bounded reconnect attempts; no credentials are printed.
-fn christmas_session(socket ptr,token string,intents int,doc ptr,db ptr,guild string,state array,session string_array) -> int:
+fn christmas_session(socket ptr,token string,intents int,doc ptr,db ptr,guild string,state array,session string_array,config ptr) -> int:
   set interval: native_gateway_interval(native_gateway_message(socket,15000))
   if: interval == 0
     return: 0-1
@@ -73,7 +73,7 @@ fn christmas_session(socket ptr,token string,intents int,doc ptr,db ptr,guild st
                   print: "CHRISTMAS_BOT_RESUMED"
                 else if: kind == "INTERACTION_CREATE"
                   if: ready == 1
-                    call: christmas_handle(doc,db,guild,data)
+                    call: christmas_handle(doc,db,guild,data,config)
               call: ow_sys_json_close(event)
   return: 0
 
@@ -134,7 +134,7 @@ fn christmas_run(doc ptr,db ptr,config ptr) -> int:
   while: attempts < 5
     set socket: native_gateway_open()
     if: socket != native_null()
-      set result: christmas_session(socket,token,intents,doc,db,guild,state,session)
+      set result: christmas_session(socket,token,intents,doc,db,guild,state,session,config)
       call: native_gateway_close(socket)
       if: result == 0-3
         return: 1
@@ -160,6 +160,11 @@ main:
     return: 1
   set config: christmas_yaml("config.yml")
   if: config == native_null()
+    call: ow_sys_yaml_close(rewards)
+    return: 1
+  if: christmas_access_validate(config) != 1
+    print: "Invalid calendar.access configuration"
+    call: ow_sys_yaml_close(config)
     call: ow_sys_yaml_close(rewards)
     return: 1
   set storage: ow_sys_yaml_get(config,ow_sys_yaml_root(config),"storage")
