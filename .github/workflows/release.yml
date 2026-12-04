@@ -9,14 +9,14 @@ on:
       version:
         description: Release tag (vMAJOR.MINOR.PATCH)
         required: true
-        default: v1.0.3
+        default: v1.0.4
 permissions:
   contents: read
 concurrency:
-  group: release-${{ inputs.version || 'v1.0.3' }}
+  group: release-${{ inputs.version || 'v1.0.4' }}
   cancel-in-progress: false
 env:
-  VERSION: ${{ inputs.version || 'v1.0.3' }}
+  VERSION: ${{ inputs.version || 'v1.0.4' }}
 jobs:
   build:
     if: github.ref == 'refs/heads/main'
