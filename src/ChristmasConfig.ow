@@ -55,7 +55,7 @@ fn choose_reward(pool, ticket):
   throw: "Invalid reward pool"
 
 fn validate_config(raw):
-  call: only_keys(raw, ["year", "timezone", "default-rewards", "days"])
+  call: only_keys(raw, ["year", "timezone", "default-rewards", "days", "stock"])
   set year: require_kind(map_get(raw, "year", 0), "int")
   call: assert(year >= 2026, "Invalid year")
   call: assert(year <= 9999, "Invalid year")
@@ -73,9 +73,38 @@ fn validate_config(raw):
     call: assert(str(day) == key, "Invalid override day")
     call: validate_pool(map_get(days, key, []))
     set i: i + 1
-  return: {year: year, zone: zone, campaign: "christmas-" + str(year), start_date: str(year) + "-12-01", end_date: str(year) + "-12-24", defaults: defaults, days: days}
+  set stock: require_kind(map_get(raw, "stock", {}), "map")
+  set stock_names: map_keys(stock)
+  set i: 0
+  while: i < len(stock_names)
+    set name: stock_names[i]
+    set limit: require_kind(map_get(stock, name, 0), "int")
+    call: assert(limit >= 1, "Stock must be positive: " + name)
+    set i: i + 1
+  return: {stock: stock, year: year, zone: zone, campaign: "christmas-" + str(year), start_date: str(year) + "-12-01", end_date: str(year) + "-12-24", defaults: defaults, days: days}
 
 fn roll_reward(config, day):
   call: assert(day >= 1, "Invalid day")
   call: assert(day <= 24, "Invalid day")
   return: choose_reward(map_get(config.days, str(day), config.defaults), secure_rand(100))
+
+# Draw proportionally to remaining weights. An exhausted candidate is removed
+# before the next draw, without using up the player's daily claim.
+fn choose_available_reward(pool, excluded, ticket):
+  set i: 0
+  while: i < len(pool)
+    if: map_has(excluded, pool[i].name) == 0
+      if: ticket < pool[i].chance
+        return: pool[i].name
+      set ticket: ticket - pool[i].chance
+    set i: i + 1
+  return: ""
+
+fn available_weight(pool, excluded):
+  set total: 0
+  set i: 0
+  while: i < len(pool)
+    if: map_has(excluded, pool[i].name) == 0
+      set total: total + pool[i].chance
+    set i: i + 1
+  return: total
