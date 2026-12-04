@@ -63,12 +63,25 @@ fn christmas_claim(doc ptr,db ptr,guild string,user string,custom string) -> str
   set existing: compatible_reward_lookup(db,guild,user,campaign,date)
   if: existing != ""
     return: native_private_text("Already collected: " + existing)
-  set reward: christmas_choose(doc,today,ow_sys_secure_rand(100))
-  if: reward == ""
-    return: native_private_text("Reward temporarily unavailable.")
-  if: christmas_today(doc) != today
-    return: native_private_text("The date changed. Reopen the calendar.")
-  set result: compatible_reward_claim(db,guild,user,campaign,date,reward)
+  set excluded: array(100,"")
+  set count: 0
+  set total: christmas_available_weight(doc,today,excluded)
+  set result: 2
+  while: total > 0
+    set reward: christmas_choose_available(doc,today,excluded,ow_sys_secure_rand(total))
+    if: reward == ""
+      return: native_private_text("Reward temporarily unavailable.")
+    if: christmas_today(doc) != today
+      return: native_private_text("The date changed. Reopen the calendar.")
+    set result: compatible_reward_claim_limited(db,guild,user,campaign,date,reward,christmas_stock(doc,reward))
+    if: result == 2
+      set excluded[count]: reward
+      set count: count+1
+      set total: christmas_available_weight(doc,today,excluded)
+    else:
+      set total: 0
+  if: result == 2
+    return: native_private_text("All gifts in this pool are out of stock. Your door remains unclaimed.")
   if: result < 0
     return: native_private_text("Reward storage temporarily unavailable.")
   set stored: compatible_reward_lookup(db,guild,user,campaign,date)
