@@ -1,0 +1,120 @@
+import "Config.ow"
+
+fn christmas_access_node(config ptr) -> int:
+  set calendar: ow_sys_yaml_get(config,ow_sys_yaml_root(config),"calendar")
+  if: calendar == 0
+    return: 0
+  if: ow_sys_yaml_kind(config,calendar) != 3
+    return: 0-1
+  set access: ow_sys_yaml_get(config,calendar,"access")
+  if: ow_sys_yaml_kind(config,access) != 3
+    return: 0-1
+  return: access
+
+fn christmas_access_enabled(config ptr) -> int:
+  set access: christmas_access_node(config)
+  if: access == 0
+    return: 0
+  if: access < 0
+    return: 0-1
+  set enabled: christmas_get(config,access,"enabled")
+  if: enabled == "true"
+    return: 1
+  if: enabled == "false"
+    return: 0
+  return: 0-1
+
+fn christmas_access_denied(config ptr) -> string:
+  set access: christmas_access_node(config)
+  if: access > 0
+    set node: ow_sys_yaml_get(config,access,"denied-message")
+    if: node != 0
+      return: system_text(ow_sys_yaml_scalar(config,node))
+  return: "You need an eligible Discord role to participate in the Christmas calendar!"
+
+fn christmas_access_validate(config ptr) -> int:
+  set enabled: christmas_access_enabled(config)
+  if: enabled < 0
+    return: 0
+  set access: christmas_access_node(config)
+  if: access == 0
+    return: 1
+  set all: ow_sys_yaml_get(config,access,"require-all-roles")
+  if: all != 0
+    set value: system_text(ow_sys_yaml_scalar(config,all))
+    if: value != "true"
+      if: value != "false"
+        return: 0
+  set denied: christmas_access_denied(config)
+  if: len(denied) < 1
+    return: 0
+  if: len(denied) > 2000
+    return: 0
+  set roles: ow_sys_yaml_get(config,access,"allowed-roles")
+  if: roles == 0
+    if: enabled == 1
+      return: 0
+    return: 1
+  if: ow_sys_yaml_kind(config,roles) != 2
+    return: 0
+  set seen: array(100,"")
+  set i: 0
+  set node: ow_sys_yaml_at(config,roles,i)
+  while: node != 0
+    if: i >= 100
+      return: 0
+    set role: system_text(ow_sys_yaml_scalar(config,node))
+    if: len(role) < 1
+      return: 0
+    if: len(role) > 20
+      return: 0
+    # Discord snowflakes are positive integer text. JSON parsing validates
+    # the number grammar; exact matching against trusted role IDs is required.
+    set j: 0
+    while: j < i
+      if: seen[j] == role
+        return: 0
+      set j: j+1
+    set seen[i]: role
+    set i: i+1
+    set node: ow_sys_yaml_at(config,roles,i)
+  if: enabled == 1
+    if: i == 0
+      return: 0
+  return: 1
+
+fn christmas_access_allowed(config ptr,event ptr) -> int:
+  set enabled: christmas_access_enabled(config)
+  if: enabled == 0
+    return: 1
+  if: enabled != 1
+    return: 0
+  set access: christmas_access_node(config)
+  set roles: ow_sys_yaml_get(config,access,"allowed-roles")
+  set actual: ow_sys_json_get(ow_sys_json_get(event,"member"),"roles")
+  set n: ow_sys_json_size(actual)
+  if: n < 0
+    return: 0
+  set i: 0
+  set matched: 0
+  set node: ow_sys_yaml_at(config,roles,i)
+  while: node != 0
+    set role: system_text(ow_sys_yaml_scalar(config,node))
+    set j: 0
+    set found: 0
+    while: j < n
+      if: system_text(ow_sys_json_string(ow_sys_json_at(actual,j))) == role
+        set found: 1
+      set j: j+1
+    set matched: matched+found
+    set i: i+1
+    set node: ow_sys_yaml_at(config,roles,i)
+  if: i == 0
+    return: 0
+  if: christmas_get(config,access,"require-all-roles") == "true"
+    if: matched == i
+      return: 1
+    return: 0
+  if: matched > 0
+    return: 1
+  return: 0
