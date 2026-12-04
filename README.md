@@ -33,7 +33,7 @@ Requires JDK 17+, Maven, Git and Python 3 (configuration launcher only). From th
 git clone https://github.com/OW-Programing-Language/ow-lang.git .build/ow-lang
 git -C .build/ow-lang checkout 0ceaac59d7cc8fc47bc81e3c6e8a38bbf7349a3e
 git clone https://github.com/OW-Programing-Language/OWCord.git .build/owcord
-git -C .build/owcord checkout 92bd1c80be1b1d2b63e96d6265b90f52ca4c15b6
+git -C .build/owcord checkout 1b7657c2d5d5bb098154c7ba72486ad60b880cab
 mvn -f .build/ow-lang/pom.xml -DskipTests install
 mvn -f .build/owcord/runtime-bridge/pom.xml -DskipTests package
 java -jar .build/ow-lang/target/OwIDE.jar deps install
@@ -59,3 +59,17 @@ Edit `rewards.yml`. Each pool must total 100 using positive integer percentages.
 CI runs OW probability/configuration tests and OW type-checking. Live Discord clicks require a human test: open today's door, retry it, click an unavailable door, check inventory, restart and verify persistence, and repeat using another account.
 
 The OW SDK and application have independent release lifecycles. The application has no Java extension. Reward configuration and selection are OW code using the reusable compiler YAML and secure random APIs. OWCord still uses its existing JVM transport/storage until its native backend is ready. The Python launcher only maps config.yml settings into the SDK process environment.
+
+## Limited giveaway stock (SQLite)
+
+Add a top-level stock list to rewards.yml. Names must exactly match a reward in the default or daily pool. Quantities are total units per Discord guild and campaign year, shared across every day and every override. Missing entries mean unlimited stock. Each pool still totals 100. Example:
+
+```yaml
+stock:
+  - name: "MineStrator — 1 month MyBox hosting"
+    quantity: 3
+  - name: "MineStrator Christmas goodie"
+    quantity: 1
+````
+
+The named rewards must also occur in your reward pools. Stock counts existing immutable claims, including previous releases. When a prize is exhausted it is excluded from that player's redraw; remaining weights are proportional. If every prize is exhausted the door remains unclaimed. Keep an unlimited fallback in each pool. Increasing the quantity adds capacity, not a fresh stock reset; do not rename a limited reward mid-campaign. Claims reserve inventory at draw time, not at manual redemption. Back up the SQLite database and stop older bot versions before updating. Limited stock requires SQLite; other storage backends still support unlimited draws.
