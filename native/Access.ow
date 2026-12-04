@@ -68,8 +68,7 @@ fn christmas_access_validate(config ptr) -> int:
       return: 0
     if: len(role) > 20
       return: 0
-    # Discord snowflakes are positive integer text. JSON parsing validates
-    # the number grammar; exact matching against trusted role IDs is required.
+    # Exact matching against trusted Discord role strings is required.
     set j: 0
     while: j < i
       if: seen[j] == role
