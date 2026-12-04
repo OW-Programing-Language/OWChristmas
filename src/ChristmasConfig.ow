@@ -55,7 +55,7 @@ fn choose_reward(pool, ticket):
   throw: "Invalid reward pool"
 
 fn validate_config(raw):
-  call: only_keys(raw, ["year", "timezone", "default-rewards", "days"])
+  call: only_keys(raw, ["year", "timezone", "default-rewards", "days", "stock"])
   set year: require_kind(map_get(raw, "year", 0), "int")
   call: assert(year >= 2026, "Invalid year")
   call: assert(year <= 9999, "Invalid year")
@@ -73,9 +73,52 @@ fn validate_config(raw):
     call: assert(str(day) == key, "Invalid override day")
     call: validate_pool(map_get(days, key, []))
     set i: i + 1
-  return: {year: year, zone: zone, campaign: "christmas-" + str(year), start_date: str(year) + "-12-01", end_date: str(year) + "-12-24", defaults: defaults, days: days}
+  set stock: {}
+  set entries: require_kind(map_get(raw, "stock", []), "array")
+  set known: {}
+  set day: 1
+  while: day <= 24
+    set pool: map_get(days, str(day), defaults)
+    set i: 0
+    while: i < len(pool)
+      call: map_set(known, pool[i].name, 1)
+      set i: i + 1
+    set day: day + 1
+  set i: 0
+  while: i < len(entries)
+    set entry: entries[i]
+    call: only_keys(entry, ["name", "quantity"])
+    set name: require_kind(map_get(entry, "name", 0), "string")
+    set limit: require_kind(map_get(entry, "quantity", 0), "int")
+    call: assert(limit >= 1, "Stock must be positive: " + name)
+    call: assert(map_has(known, name) == 1, "Stock references an unknown reward: " + name)
+    call: assert(map_has(stock, name) == 0, "Duplicate stock entry: " + name)
+    call: map_set(stock, name, limit)
+    set i: i + 1
+  return: {stock: stock, year: year, zone: zone, campaign: "christmas-" + str(year), start_date: str(year) + "-12-01", end_date: str(year) + "-12-24", defaults: defaults, days: days}
 
 fn roll_reward(config, day):
   call: assert(day >= 1, "Invalid day")
   call: assert(day <= 24, "Invalid day")
   return: choose_reward(map_get(config.days, str(day), config.defaults), secure_rand(100))
+
+# Draw proportionally to remaining weights. An exhausted candidate is removed
+# before the next draw, without using up the player's daily claim.
+fn choose_available_reward(pool, excluded, ticket):
+  set i: 0
+  while: i < len(pool)
+    if: map_has(excluded, pool[i].name) == 0
+      if: ticket < pool[i].chance
+        return: pool[i].name
+      set ticket: ticket - pool[i].chance
+    set i: i + 1
+  return: ""
+
+fn available_weight(pool, excluded):
+  set total: 0
+  set i: 0
+  while: i < len(pool)
+    if: map_has(excluded, pool[i].name) == 0
+      set total: total + pool[i].chance
+    set i: i + 1
+  return: total

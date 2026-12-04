@@ -15,7 +15,7 @@ for name in ("main.ow", "dependencies.yml", "dependencies.lock.yml", "config.exa
     shutil.copy2(root / name, app / name)
 for name in ("src", "tools"):
     shutil.copytree(root / name, app / name)
-for name, commit in (("flow", "6d91239698e88994ac6057ea46a176fe79394acb"), ("owcord", "92bd1c80be1b1d2b63e96d6265b90f52ca4c15b6")):
+for name, commit in (("flow", "6d91239698e88994ac6057ea46a176fe79394acb"), ("owcord", "1b7657c2d5d5bb098154c7ba72486ad60b880cab")):
     target = app / ".ow" / "deps" / name
     shutil.copytree(root / ".ow" / "deps" / name, target, ignore=shutil.ignore_patterns(".git", "target", ".ow"))
     (target / ".ow-resolved").write_text(commit, encoding="utf-8")
