@@ -1,5 +1,5 @@
 # Christmas Advent calendar using OWCord v0.14 and persistent DailyRewards.
-import "src/ChristmasConfig.ow"
+import "src/CalendarAccess.ow"
 import "@flow/src/App.ow"
 import "@owcord/src/gateway/api/GatewayApi.ow"
 import "@owcord/src/gateway/infra/JvmGateway.ow"
@@ -50,12 +50,18 @@ fn show_inventory(bot, daily, event, config):
     set i: i + 1
   call: bot.edit_original(event, content)
 
-fn show_calendar(bot, daily, ui, event, config):
+fn show_calendar(bot, daily, ui, event, config, access):
+  if: calendar_access_allowed(access, event) != 1
+    call: bot.reply_private(event, access.denied)
+    return: 0
   set calendar: daily.calendar(config.zone)
   set history: daily.history(event.guild_id, event.user_id, config.campaign, config.start_date, config.end_date)
   call: bot.reply_rich_private(event, calendar_payload(ui, config, calendar, history))
 
-fn claim_door(bot, daily, event, config):
+fn claim_door(bot, daily, event, config, access):
+  if: calendar_access_allowed(access, event) != 1
+    call: bot.reply_private(event, access.denied)
+    return: 0
   call: bot.defer(event, 1)
   set now: daily.calendar(config.zone)
   if: now.year != config.year
@@ -101,6 +107,7 @@ fn claim_door(bot, daily, event, config):
 
 main:
   set config: validate_config(yaml_load("rewards.yml"))
+  set access: calendar_access_config(yaml_load("config.yml"))
   set app: new App()
   call: app.use_native_as(OWCord.JvmGateway, "DISCORD_GATEWAY")
   call: app.use_native_as(OWCord.JvmRest, "DISCORD_REST")
@@ -128,11 +135,11 @@ main:
     else if: event.guild_id == guild
       if: event.kind == "command"
         if: event.handler == "calendar"
-          call: show_calendar(bot, daily, ui, event, config)
+          call: show_calendar(bot, daily, ui, event, config, access)
         else if: event.handler == "inventory"
           call: show_inventory(bot, daily, event, config)
       else if: event.kind == "component"
         if: event.custom_id == config.campaign + "-inventory"
           call: show_inventory(bot, daily, event, config)
         else if: index_of(event.custom_id, config.campaign + "-day-") == 0
-          call: claim_door(bot, daily, event, config)
+          call: claim_door(bot, daily, event, config, access)

@@ -1,0 +1,79 @@
+import "ChristmasConfig.ow"
+
+fn calendar_role_id_valid(role):
+  if: value_kind(role) != "string"
+    return: 0
+  if: len(role) < 1
+    return: 0
+  if: len(role) > 20
+    return: 0
+  if: char_at(role, 0) == "0"
+    return: 0
+  set i: 0
+  while: i < len(role)
+    if: index_of("0123456789", char_at(role, i)) < 0
+      return: 0
+    set i: i + 1
+  return: 1
+
+fn calendar_access_config(raw):
+  set fallback: "You need an eligible Discord role to participate in the Christmas calendar!"
+  call: require_kind(raw, "map")
+  if: map_has(raw, "calendar") == 0
+    return: {enabled: false, roles: [], require_all: false, denied: fallback}
+  set calendar: only_keys(map_get(raw, "calendar", 0), ["access"])
+  set section: map_get(raw, "calendar", {})
+  call: assert(map_has(section, "access") == 1, "Missing calendar.access")
+  set access: map_get(section, "access", 0)
+  call: only_keys(access, ["enabled", "allowed-roles", "require-all-roles", "denied-message"])
+  set enabled: require_kind(map_get(access, "enabled", ""), "bool")
+  set roles: require_kind(map_get(access, "allowed-roles", []), "array")
+  set all: require_kind(map_get(access, "require-all-roles", false), "bool")
+  set denied: require_kind(map_get(access, "denied-message", fallback), "string")
+  call: assert(len(trim(denied)) > 0, "Empty calendar access denied message")
+  call: assert(len(denied) <= 2000, "Calendar access denied message too long")
+  call: assert(len(roles) <= 100, "Too many calendar roles")
+  if: enabled == true
+    call: assert(len(roles) > 0, "Enabled calendar access needs allowed roles")
+  set seen: {}
+  set i: 0
+  while: i < len(roles)
+    call: assert(calendar_role_id_valid(roles[i]) == 1, "Calendar role IDs must be quoted snowflakes")
+    call: assert(map_has(seen, roles[i]) == 0, "Duplicate calendar role")
+    call: map_set(seen, roles[i], 1)
+    set i: i + 1
+  return: {enabled: enabled, roles: roles, require_all: all, denied: denied}
+
+# Use Discord's current interaction member roles, not a cached member or a
+# client-provided component value. Missing/malformed member roles deny access.
+fn calendar_access_allowed(access, event):
+  if: access.enabled == false
+    return: 1
+  set payload: map_get(event, "payload", {})
+  if: value_kind(payload) != "map"
+    return: 0
+  set member: map_get(payload, "member", {})
+  if: value_kind(member) != "map"
+    return: 0
+  set roles: map_get(member, "roles", 0)
+  if: value_kind(roles) != "array"
+    return: 0
+  set i: 0
+  set matched: 0
+  while: i < len(access.roles)
+    set j: 0
+    set found: 0
+    while: j < len(roles)
+      if: value_kind(roles[j]) == "string"
+        if: roles[j] == access.roles[i]
+          set found: 1
+      set j: j + 1
+    set matched: matched + found
+    set i: i + 1
+  if: access.require_all == true
+    if: matched == len(access.roles)
+      return: 1
+    return: 0
+  if: matched > 0
+    return: 1
+  return: 0

@@ -13,3 +13,11 @@ storage:
   # password-env: OWCORD_STORAGE_PASSWORD
   # mongo-uri: "mongodb://localhost:27017"
   # mongo-database: "owcord"
+
+# Optional role gate. Existing inventories remain accessible to all members.
+calendar:
+  access:
+    enabled: false
+    allowed-roles: []
+    require-all-roles: false
+    denied-message: "You need an eligible Discord role to participate in the Christmas calendar!"

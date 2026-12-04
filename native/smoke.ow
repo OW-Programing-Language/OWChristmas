@@ -66,4 +66,52 @@ main:
   if: christmas_available_weight(limited,24,excluded) != 0
     call: ow_sys_fail("Exhausted override not detected")
   call: ow_sys_yaml_close(limited)
+  set restricted: ow_sys_yaml_parse("calendar:\n  access:\n    enabled: true\n    allowed-roles: [\"123456789012345678\", \"234567890123456789\"]\n    require-all-roles: false\n    denied-message: Join the giveaway role!\n")
+  if: christmas_access_validate(restricted) != 1
+    call: ow_sys_fail("Role config invalid")
+  set allowed: ow_sys_json_parse("{\"member\":{\"roles\":[\"123456789012345678\"]}}")
+  set denied: ow_sys_json_parse("{\"member\":{\"roles\":[]}}")
+  if: christmas_access_allowed(restricted,allowed) != 1
+    call: ow_sys_fail("Allowed role denied")
+  if: christmas_access_allowed(restricted,denied) != 0
+    call: ow_sys_fail("Removed role allowed")
+  set all: ow_sys_yaml_parse("calendar:\n  access:\n    enabled: true\n    allowed-roles: [\"123456789012345678\", \"234567890123456789\"]\n    require-all-roles: true\n")
+  if: christmas_access_validate(all) != 1
+    call: ow_sys_fail("All-role config invalid")
+  if: christmas_access_allowed(all,allowed) != 0
+    call: ow_sys_fail("Missing required role allowed")
+  set both: ow_sys_json_parse("{\"member\":{\"roles\":[\"123456789012345678\",\"234567890123456789\"]}}")
+  if: christmas_access_allowed(all,both) != 1
+    call: ow_sys_fail("Both required roles denied")
+  set bad: ow_sys_yaml_parse("calendar:\n  access:\n    enabled: true\n    allowed-roles: []\n")
+  if: christmas_access_validate(bad) != 0
+    call: ow_sys_fail("Empty enabled policy accepted")
+  set legacy: ow_sys_yaml_parse("discord: {}\n")
+  if: christmas_access_allowed(legacy,denied) != 1
+    call: ow_sys_fail("Legacy configuration blocked")
+  set role_rewards: ow_sys_yaml_parse("year: 2026\ntimezone: Europe/Paris\ndefault-rewards:\n  - name: Gift\n    chance: 100\n")
+  set role_db: compatible_rewards_open(":memory:")
+  if: compatible_reward_claim(role_db,"123","456","christmas-2026","2026-12-01","Existing gift") != 1
+    call: ow_sys_fail("Access test inventory setup")
+  set calendar_event: ow_sys_json_parse("{\"guild_id\":\"123\",\"id\":\"1\",\"token\":\"fixture\",\"type\":2,\"member\":{\"roles\":[],\"user\":{\"id\":\"456\"}},\"data\":{\"name\":\"christmas\",\"options\":[{\"name\":\"calendar\"}]}}")
+  set claim_event: ow_sys_json_parse("{\"guild_id\":\"123\",\"id\":\"1\",\"token\":\"fixture\",\"type\":3,\"member\":{\"roles\":[],\"user\":{\"id\":\"456\"}},\"data\":{\"custom_id\":\"christmas-2026-day-4\"}}")
+  set inventory_event: ow_sys_json_parse("{\"guild_id\":\"123\",\"id\":\"1\",\"token\":\"fixture\",\"type\":2,\"member\":{\"roles\":[],\"user\":{\"id\":\"456\"}},\"data\":{\"name\":\"christmas\",\"options\":[{\"name\":\"inventory\"}]}}")
+  if: christmas_response(role_rewards,role_db,"123",calendar_event,restricted) != native_private_text("Join the giveaway role!")
+    call: ow_sys_fail("Calendar authorization bypass")
+  if: christmas_response(role_rewards,role_db,"123",claim_event,restricted) != native_private_text("Join the giveaway role!")
+    call: ow_sys_fail("Claim authorization bypass")
+  if: christmas_response(role_rewards,role_db,"123",inventory_event,restricted) != christmas_inventory(role_rewards,role_db,"123","456")
+    call: ow_sys_fail("Existing inventory blocked")
+  call: ow_sys_json_close(calendar_event)
+  call: ow_sys_json_close(claim_event)
+  call: ow_sys_json_close(inventory_event)
+  call: ow_sys_sqlite_close(role_db)
+  call: ow_sys_yaml_close(role_rewards)
+  call: ow_sys_yaml_close(restricted)
+  call: ow_sys_yaml_close(all)
+  call: ow_sys_yaml_close(bad)
+  call: ow_sys_yaml_close(legacy)
+  call: ow_sys_json_close(allowed)
+  call: ow_sys_json_close(denied)
+  call: ow_sys_json_close(both)
   print: "OWCHRISTMAS_NATIVE_SMOKE_PASS"

@@ -73,3 +73,20 @@ stock:
 ````
 
 The named rewards must also occur in your reward pools. Stock counts existing immutable claims, including previous releases. When a prize is exhausted it is excluded from that player's redraw; remaining weights are proportional. If every prize is exhausted the door remains unclaimed. Keep an unlimited fallback in each pool. Increasing the quantity adds capacity, not a fresh stock reset; do not rename a limited reward mid-campaign. Claims reserve inventory at draw time, not at manual redemption. Back up the SQLite database and stop older bot versions before updating. Limited stock requires SQLite; other storage backends still support unlimited draws.
+
+## Calendar role access (optional)
+
+Append this top-level section to your existing config.yml; use quoted Discord role IDs copied using Developer Mode. Restart to apply.
+
+```yaml
+calendar:
+  access:
+    enabled: true
+    allowed-roles:
+      - "123456789012345678"
+      - "234567890123456789"
+    require-all-roles: false
+    denied-message: "You need the Giveaway Participant role!"
+```
+
+With require-all-roles false, any listed role qualifies; true requires every listed role. Enabled access with an empty list is invalid. No automatic administrator bypass. Both /christmas calendar and door buttons check the member roles supplied by Discord in each interaction. Removing a role prevents future claims, even on a previously opened calendar. Inventory remains accessible, including old prizes. No extra privileged Gateway intent or member REST lookup is needed. Old config.yml files without calendar remain unrestricted. Keep existing SQLite and rewards.yml unchanged. Native preview accepts exact matching scalar role IDs; quote IDs to ensure compatibility with both runtimes. This is a runtime gate: the slash command may still be visible to nonparticipants.

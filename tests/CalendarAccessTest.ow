@@ -1,0 +1,28 @@
+import "../src/CalendarAccess.ow"
+import "@owcord/src/events/EventParser.ow"
+
+@Test
+fn any_role_and_removed_role():
+  set access: calendar_access_config(yaml_parse("calendar:\n  access:\n    enabled: true\n    allowed-roles: [\"123456789012345678\", \"234567890123456789\"]\n    denied-message: Join the giveaway role!\n"))
+  set parser: new EventParser()
+  set event: parser.decode("{\"type\":\"INTERACTION_CREATE\",\"data\":{\"type\":3,\"guild_id\":\"123\",\"member\":{\"roles\":[\"123456789012345678\"],\"user\":{\"id\":\"456\"}},\"data\":{\"custom_id\":\"christmas-2026-day-4\"}}}")
+  call: assert(calendar_access_allowed(access,event) == 1)
+  set removed: parser.decode("{\"type\":\"INTERACTION_CREATE\",\"data\":{\"type\":3,\"guild_id\":\"123\",\"member\":{\"roles\":[],\"user\":{\"id\":\"456\"}},\"data\":{\"custom_id\":\"christmas-2026-day-4\"}}}")
+  call: assert(calendar_access_allowed(access,removed) == 0)
+  call: assert(calendar_access_allowed(access,{}) == 0)
+  call: assert(access.denied == "Join the giveaway role!")
+
+@Test
+fn all_roles():
+  set access: calendar_access_config({calendar: {access: {enabled: true, "allowed-roles": ["123","456"], "require-all-roles": true}}})
+  call: assert(calendar_access_allowed(access,{payload: {member: {roles: ["123"]}}}) == 0)
+  call: assert(calendar_access_allowed(access,{payload: {member: {roles: ["456","123"]}}}) == 1)
+  call: assert(calendar_access_allowed(access,{payload: {member: {roles: "123"}}}) == 0)
+
+@Test
+fn legacy_and_disabled():
+  call: assert(calendar_access_allowed(calendar_access_config({}),{}) == 1)
+  call: assert(calendar_access_allowed(calendar_access_config({calendar: {access: {enabled: false, "allowed-roles": []}}}),{}) == 1)
+  call: assert(calendar_role_id_valid("123456789012345678") == 1)
+  call: assert(calendar_role_id_valid("invalid") == 0)
+  call: assert(calendar_role_id_valid(123) == 0)
