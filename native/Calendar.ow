@@ -1,4 +1,4 @@
-import "Config.ow"
+import "Access.ow"
 import "@owcord/native/CompatibleRewards.ow"
 import "@owcord/native/NativeInteractions.ow"
 
@@ -92,26 +92,28 @@ fn christmas_claim(doc ptr,db ptr,guild string,user string,custom string) -> str
 fn christmas_command_schema() -> string:
   return: "{\"name\":\"christmas\",\"description\":\"Christmas Advent event\",\"type\":1,\"options\":[{\"type\":1,\"name\":\"calendar\",\"description\":\"Open your Christmas calendar\"},{\"type\":1,\"name\":\"inventory\",\"description\":\"See your collected gifts\"}]}"
 
-fn christmas_handle(doc ptr,db ptr,guild string,event ptr) -> int:
+fn christmas_response(doc ptr,db ptr,guild string,event ptr,config ptr) -> string:
   if: system_json_string(event,"guild_id") != guild
-    return: 0
+    return: ""
   set user: native_interaction_user(event)
   set id: system_json_string(event,"id")
   set token: system_json_string(event,"token")
   if: user == ""
-    return: 0
+    return: ""
   if: id == ""
-    return: 0
+    return: ""
   if: token == ""
-    return: 0
+    return: ""
   set kind: system_json_int(event,"type")
   set data: ow_sys_json_get(event,"data")
   set response: ""
   if: kind == 2
     if: system_json_string(data,"name") != "christmas"
-      return: 0
+      return: ""
     set sub: system_json_string(ow_sys_json_at(ow_sys_json_get(data,"options"),0),"name")
     if: sub == "calendar"
+      if: christmas_access_allowed(config,event) != 1
+        return: native_private_text(christmas_access_denied(config))
       set response: christmas_calendar(doc,db,guild,user)
     else if: sub == "inventory"
       set response: christmas_inventory(doc,db,guild,user)
@@ -120,10 +122,16 @@ fn christmas_handle(doc ptr,db ptr,guild string,event ptr) -> int:
     if: custom == christmas_campaign(doc)+"-inventory"
       set response: christmas_inventory(doc,db,guild,user)
     else:
+      if: christmas_access_allowed(config,event) != 1
+        return: native_private_text(christmas_access_denied(config))
       set response: christmas_claim(doc,db,guild,user,custom)
+  return: response
+
+fn christmas_handle(doc ptr,db ptr,guild string,event ptr,config ptr) -> int:
+  set response: christmas_response(doc,db,guild,event,config)
   if: response == ""
     return: 0
-  set status: native_interaction_reply(id,token,response)
+  set status: native_interaction_reply(system_json_string(event,"id"),system_json_string(event,"token"),response)
   if: status < 200
     print: "Discord interaction failed"
   else if: status >= 300
