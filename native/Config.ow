@@ -33,6 +33,21 @@ fn christmas_pool(doc ptr,day int) -> int:
       return: override
   return: ow_sys_yaml_get(doc,root,"default-rewards")
 
+# 0 means unlimited; negative means invalid configuration.
+fn christmas_stock(doc ptr,name string) -> int:
+  set stock: ow_sys_yaml_get(doc,ow_sys_yaml_root(doc),"stock")
+  if: stock == 0
+    return: 0
+  if: ow_sys_yaml_kind(doc,stock) != 3
+    return: 0-1
+  set node: ow_sys_yaml_get(doc,stock,name)
+  if: node == 0
+    return: 0
+  set limit: ow_sys_parse_int(system_text(ow_sys_yaml_scalar(doc,node)))
+  if: limit < 1
+    return: 0-1
+  return: limit
+
 fn christmas_valid_pool(doc ptr,pool int) -> int:
   if: ow_sys_yaml_kind(doc,pool) != 2
     return: 0
@@ -50,6 +65,8 @@ fn christmas_valid_pool(doc ptr,pool int) -> int:
     if: len(name) < 1
       return: 0
     if: len(name) > 60
+      return: 0
+    if: christmas_stock(doc,name) < 0
       return: 0
     if: chance < 1
       return: 0
@@ -71,6 +88,10 @@ fn christmas_valid_pool(doc ptr,pool int) -> int:
 fn christmas_validate(doc ptr) -> int:
   if: doc == native_null()
     return: 0
+  set stock: ow_sys_yaml_get(doc,ow_sys_yaml_root(doc),"stock")
+  if: stock != 0
+    if: ow_sys_yaml_kind(doc,stock) != 3
+      return: 0
   set year: christmas_year(doc)
   if: year < 2026
     return: 0
@@ -118,3 +139,40 @@ fn christmas_today(doc ptr) -> int:
       return: day
     set day: day+1
   return: 0
+
+fn christmas_excluded(names string_array,name string) -> int:
+  set i: 0
+  while: i < len(names)
+    if: names[i] == name
+      return: 1
+    set i: i+1
+  return: 0
+
+fn christmas_available_weight(doc ptr,day int,excluded string_array) -> int:
+  set pool: christmas_pool(doc,day)
+  set i: 0
+  set total: 0
+  set node: ow_sys_yaml_at(doc,pool,i)
+  while: node != 0
+    if: christmas_excluded(excluded,christmas_get(doc,node,"name")) == 0
+      set total: total+ow_sys_parse_int(christmas_get(doc,node,"chance"))
+    set i: i+1
+    set node: ow_sys_yaml_at(doc,pool,i)
+  return: total
+
+fn christmas_choose_available(doc ptr,day int,excluded string_array,ticket int) -> string:
+  if: ticket < 0
+    return: ""
+  set pool: christmas_pool(doc,day)
+  set i: 0
+  set node: ow_sys_yaml_at(doc,pool,i)
+  while: node != 0
+    set name: christmas_get(doc,node,"name")
+    if: christmas_excluded(excluded,name) == 0
+      set chance: ow_sys_parse_int(christmas_get(doc,node,"chance"))
+      if: ticket < chance
+        return: name
+      set ticket: ticket-chance
+    set i: i+1
+    set node: ow_sys_yaml_at(doc,pool,i)
+  return: ""
