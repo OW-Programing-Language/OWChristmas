@@ -33,20 +33,65 @@ fn christmas_pool(doc ptr,day int) -> int:
       return: override
   return: ow_sys_yaml_get(doc,root,"default-rewards")
 
-# 0 means unlimited; negative means invalid configuration.
+# 0 means unlimited. Stock is a list of name/quantity pairs, shared
+# across all days and pools. Validate every entry before drawing.
 fn christmas_stock(doc ptr,name string) -> int:
   set stock: ow_sys_yaml_get(doc,ow_sys_yaml_root(doc),"stock")
   if: stock == 0
     return: 0
-  if: ow_sys_yaml_kind(doc,stock) != 3
+  if: ow_sys_yaml_kind(doc,stock) != 2
     return: 0-1
-  set node: ow_sys_yaml_get(doc,stock,name)
-  if: node == 0
+  set i: 0
+  set result: 0
+  set node: ow_sys_yaml_at(doc,stock,i)
+  while: node != 0
+    if: christmas_get(doc,node,"name") == name
+      if: result != 0
+        return: 0-1
+      set result: ow_sys_parse_int(christmas_get(doc,node,"quantity"))
+      if: result < 1
+        return: 0-1
+    set i: i+1
+    set node: ow_sys_yaml_at(doc,stock,i)
+  return: result
+
+fn christmas_known_reward(doc ptr,name string) -> int:
+  set day: 1
+  while: day <= 24
+    set pool: christmas_pool(doc,day)
+    set i: 0
+    set node: ow_sys_yaml_at(doc,pool,i)
+    while: node != 0
+      if: christmas_get(doc,node,"name") == name
+        return: 1
+      set i: i+1
+      set node: ow_sys_yaml_at(doc,pool,i)
+    set day: day+1
+  return: 0
+
+fn christmas_validate_stock(doc ptr) -> int:
+  set stock: ow_sys_yaml_get(doc,ow_sys_yaml_root(doc),"stock")
+  if: stock == 0
+    return: 1
+  if: ow_sys_yaml_kind(doc,stock) != 2
     return: 0
-  set limit: ow_sys_parse_int(system_text(ow_sys_yaml_scalar(doc,node)))
-  if: limit < 1
-    return: 0-1
-  return: limit
+  set i: 0
+  set node: ow_sys_yaml_at(doc,stock,i)
+  while: node != 0
+    if: i >= 2400
+      return: 0
+    if: ow_sys_yaml_kind(doc,node) != 3
+      return: 0
+    set name: christmas_get(doc,node,"name")
+    if: name == ""
+      return: 0
+    if: christmas_known_reward(doc,name) != 1
+      return: 0
+    if: christmas_stock(doc,name) < 1
+      return: 0
+    set i: i+1
+    set node: ow_sys_yaml_at(doc,stock,i)
+  return: 1
 
 fn christmas_valid_pool(doc ptr,pool int) -> int:
   if: ow_sys_yaml_kind(doc,pool) != 2
@@ -88,10 +133,6 @@ fn christmas_valid_pool(doc ptr,pool int) -> int:
 fn christmas_validate(doc ptr) -> int:
   if: doc == native_null()
     return: 0
-  set stock: ow_sys_yaml_get(doc,ow_sys_yaml_root(doc),"stock")
-  if: stock != 0
-    if: ow_sys_yaml_kind(doc,stock) != 3
-      return: 0
   set year: christmas_year(doc)
   if: year < 2026
     return: 0
@@ -106,7 +147,7 @@ fn christmas_validate(doc ptr) -> int:
     if: christmas_valid_pool(doc,christmas_pool(doc,day)) != 1
       return: 0
     set day: day+1
-  return: 1
+  return: christmas_validate_stock(doc)
 
 fn christmas_choose(doc ptr,day int,ticket int) -> string:
   if: ticket < 0
