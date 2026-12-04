@@ -48,4 +48,22 @@ main:
   call: ow_sys_json_close(inv)
   call: ow_sys_sqlite_close(db)
   call: ow_sys_yaml_close(doc)
+  set limited: ow_sys_yaml_parse("year: 2026\ntimezone: Europe/Paris\ndefault-rewards:\n  - name: Server\n    chance: 60\n  - name: Coupon\n    chance: 30\n  - name: Coins\n    chance: 10\ndays:\n  24:\n    - name: Server\n      chance: 100\nstock:\n  - name: Server\n    quantity: 3\n")
+  if: christmas_validate(limited) != 1
+    call: ow_sys_fail("Stock configuration rejected")
+  if: christmas_stock(limited,"Server") != 3
+    call: ow_sys_fail("Stock quantity mismatch")
+  if: christmas_stock(limited,"Coins") != 0
+    call: ow_sys_fail("Unlimited prize mismatch")
+  set excluded: array(100,"")
+  set excluded[0]: "Server"
+  if: christmas_available_weight(limited,1,excluded) != 40
+    call: ow_sys_fail("Redraw weight mismatch")
+  if: christmas_choose_available(limited,1,excluded,29) != "Coupon"
+    call: ow_sys_fail("Redraw boundary mismatch")
+  if: christmas_choose_available(limited,1,excluded,30) != "Coins"
+    call: ow_sys_fail("Redraw boundary mismatch")
+  if: christmas_available_weight(limited,24,excluded) != 0
+    call: ow_sys_fail("Exhausted override not detected")
+  call: ow_sys_yaml_close(limited)
   print: "OWCHRISTMAS_NATIVE_SMOKE_PASS"
