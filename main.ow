@@ -75,13 +75,26 @@ fn claim_door(bot, daily, event, config):
   if: existing.status == "found"
     call: bot.edit_original(event, "Already collected: " + existing.reward)
     return: 0
-  set reward: roll_reward(config, now.day)
-  # Restrict the claim to the exact clicked date to prevent midnight rollover.
-  set result: daily.claim(event.guild_id, event.user_id, config.campaign, config.zone, now.date, now.date, reward)
+  set pool: map_get(config.days, str(now.day), config.defaults)
+  set excluded: {}
+  set total: available_weight(pool, excluded)
+  set result: {status: "exhausted"}
+  while: total > 0
+    set reward: choose_available_reward(pool, excluded, secure_rand(total))
+    # Restrict to the clicked date; count and insert atomically in SQLite.
+    set limit: map_get(config.stock, reward, 0)
+    set result: daily.claim_limited(event.guild_id, event.user_id, config.campaign, config.zone, now.date, now.date, reward, limit)
+    if: result.status != "exhausted"
+      set total: 0
+    else:
+      call: map_set(excluded, reward, 1)
+      set total: available_weight(pool, excluded)
   if: result.status == "claimed"
     call: bot.edit_original(event, "🎁 You won: " + result.reward + "! Saved in /christmas inventory. Reopen the calendar to refresh it.")
   else if: result.status == "duplicate"
     call: bot.edit_original(event, "Already collected: " + result.reward)
+  else if: result.status == "exhausted"
+    call: bot.edit_original(event, "All gifts in this pool are out of stock. Your door remains unclaimed.")
   else:
     call: bot.edit_original(event, "The date changed. Reopen the calendar.")
   return: 1
@@ -96,6 +109,8 @@ main:
   set rest DISCORD_REST: app.service("rest")
   set bot: new OWCordClient(gateway, rest)
   set daily: new DailyRewards()
+  if: map_size(config.stock) > 0
+    call: assert(daily.supports_stock() == 1, "Limited reward stock requires SQLite")
   set ui: new DiscordUI()
   set options: new CommandOptions()
   set guild: extension("owcord.test.guild_id")
