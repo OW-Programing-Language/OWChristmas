@@ -2,7 +2,7 @@
 set -euxo pipefail
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y --no-install-recommends clang pkg-config libyaml-dev libcurl4-openssl-dev libssl-dev libsqlite3-dev libjson-c-dev tzdata ca-certificates python3 binutils libc-bin
+apt-get install -y --no-install-recommends clang libclang-rt-19-dev pkg-config libyaml-dev libcurl4-openssl-dev libssl-dev libsqlite3-dev libjson-c-dev tzdata ca-certificates python3 binutils libc-bin
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 cp -a .build/ow-lang/native-system "$work/system"
