@@ -4,7 +4,7 @@ fn christmas_number(n int) -> string:
   return: system_owned_text(ow_sys_format_int(n))
 
 fn christmas_bootstrap() -> int:
-  if: ow_sys_write_new("config.yml","# Copy to config.yml (ignored by Git). Store the actual token in the named environment variable.\ndiscord:\n  token-env: DISCORD_BOT_TOKEN\n  application-id: \"YOUR_APPLICATION_ID\"\n  guild-id: \"YOUR_GUILD_ID\"\n  gateway-intents: \"1\"\nstorage:\n  provider: sqlite\n  sqlite-path: .owcord-data/christmas.db\n  # For server databases, use the relevant URI/credentials:\n  # jdbc-url: \"jdbc:postgresql://localhost:5432/owcord\"\n  # user: \"owcord\"\n  # password-env: OWCORD_STORAGE_PASSWORD\n  # mongo-uri: \"mongodb://localhost:27017\"\n  # mongo-database: \"owcord\"\n\n# Optional role gate. Existing inventories remain accessible to all members.\ncalendar:\n  access:\n    enabled: false\n    allowed-roles: []\n    require-all-roles: false\n    denied-message: \"You need an eligible Discord role to participate in the Christmas calendar!\"\n") < 0
+  if: ow_sys_write_new("config.yml","# Copy to config.yml (ignored by Git). Store the actual token in the named environment variable.\ndiscord:\n  token-env: DISCORD_BOT_TOKEN\n  application-id: \"YOUR_APPLICATION_ID\"\n  guild-id: \"YOUR_GUILD_ID\"\n  gateway-intents: \"1\"\nstorage:\n  provider: sqlite\n  sqlite-path: .owcord-data/christmas.db\n  # For server databases, use the relevant URI/credentials:\n  # jdbc-url: \"jdbc:postgresql://localhost:5432/owcord\"\n  # user: \"owcord\"\n  # password-env: OWCORD_STORAGE_PASSWORD\n  # mongo-uri: \"mongodb://localhost:27017\"\n  # mongo-database: \"owcord\"\n\n# Optional role gate. Existing inventories remain accessible to all members.\ncalendar:\n  allow-missed-days: false\n  access:\n    enabled: false\n    allowed-roles: []\n    require-all-roles: false\n    denied-message: \"You need an eligible Discord role to participate in the Christmas calendar!\"\n") < 0
     return: 0
   if: ow_sys_write_new("rewards.yml","# One virtual reward per day. Each pool must total exactly 100%.\nyear: 2026\ntimezone: Europe/Paris\ndefault-rewards:\n  - name: \"100 Coins\"\n    chance: 60\n  - name: \"500 Coins\"\n    chance: 25\n  - name: \"Rare Christmas Crate\"\n    chance: 10\n  - name: \"Legendary Christmas Crate\"\n    chance: 5\n# Optional daily overrides replace the default pool.\ndays:\n  24:\n    - name: \"Christmas Mega Gift\"\n      chance: 70\n    - name: \"Legendary Christmas Crate\"\n      chance: 25\n    - name: \"Santa's Golden Gift\"\n      chance: 5\n") < 0
     return: 0
@@ -224,21 +224,21 @@ fn christmas_excluded(names string_array,name string) -> int:
     set i: i+1
   return: 0
 
-fn christmas_available_weight(doc ptr,day int,excluded string_array) -> int:
+fn christmas_available_weight_at(doc ptr,day int,today int,excluded string_array) -> int:
   set pool: christmas_pool(doc,day)
   set i: 0
   set total: 0
   set node: ow_sys_yaml_at(doc,pool,i)
   while: node != 0
     set name: christmas_get(doc,node,"name")
-    if: day <= christmas_deadline(doc,name)
+    if: today <= christmas_deadline(doc,name)
       if: christmas_excluded(excluded,name) == 0
         set total: total+ow_sys_parse_int(christmas_get(doc,node,"chance"))
     set i: i+1
     set node: ow_sys_yaml_at(doc,pool,i)
   return: total
 
-fn christmas_choose_available(doc ptr,day int,excluded string_array,ticket int) -> string:
+fn christmas_choose_available_at(doc ptr,day int,today int,excluded string_array,ticket int) -> string:
   if: ticket < 0
     return: ""
   set pool: christmas_pool(doc,day)
@@ -246,7 +246,7 @@ fn christmas_choose_available(doc ptr,day int,excluded string_array,ticket int) 
   set node: ow_sys_yaml_at(doc,pool,i)
   while: node != 0
     set name: christmas_get(doc,node,"name")
-    if: day <= christmas_deadline(doc,name)
+    if: today <= christmas_deadline(doc,name)
       if: christmas_excluded(excluded,name) == 0
         set chance: ow_sys_parse_int(christmas_get(doc,node,"chance"))
         if: ticket < chance
@@ -255,3 +255,10 @@ fn christmas_choose_available(doc ptr,day int,excluded string_array,ticket int) 
     set i: i+1
     set node: ow_sys_yaml_at(doc,pool,i)
   return: ""
+
+# Backwards-compatible helpers used by the normal same-day draw tests.
+fn christmas_available_weight(doc ptr,day int,excluded string_array) -> int:
+  return: christmas_available_weight_at(doc,day,day,excluded)
+
+fn christmas_choose_available(doc ptr,day int,excluded string_array,ticket int) -> string:
+  return: christmas_choose_available_at(doc,day,day,excluded,ticket)
