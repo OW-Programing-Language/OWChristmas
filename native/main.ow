@@ -193,6 +193,14 @@ main:
     call: ow_sys_yaml_close(config)
     call: ow_sys_yaml_close(rewards)
     return: 1
+  if: system_text(ow_sys_env("OWCHRISTMAS_REQUIRE_WSS")) == "1"
+    if: ow_sys_ws_available() != 1
+      print: "Native WSS support missing"
+      call: ow_sys_net_cleanup()
+      call: ow_sys_yaml_close(config)
+      call: ow_sys_yaml_close(rewards)
+      return: 1
+    print: "OWCHRISTMAS_WSS_PASS"
   call: flow_native_started(life,plan,net,0)
   set db: compatible_rewards_open(christmas_get(config,storage,"sqlite-path"))
   if: db == native_null()

@@ -1,0 +1,75 @@
+name: OWChristmas portable native (Pterodactyl)
+on:
+  pull_request:
+    paths: ['native/**', 'tools/package_native_linux.py', 'tools/build_portable_native.sh', 'tools/maven_retry.sh', '.github/workflows/portable-native.yml']
+  push:
+    branches: [main, 'fix/pterodactyl-portable-native']
+    paths: ['native/**', 'tools/package_native_linux.py', 'tools/build_portable_native.sh', 'tools/maven_retry.sh', '.github/workflows/portable-native.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  portable:
+    runs-on: ubuntu-latest
+    env:
+      PTERODACTYL_IMAGE: ghcr.io/pterodactyl/yolks:debian@sha256:db9145b26d4da8c154cc09805cc1ca26bd1646c00f6ce9478ef2c244831b25d4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: OW-Programing-Language/ow-lang
+          ref: c771589f9bb24926d79e20f7e6c709359d984eb1
+          path: .build/ow-lang
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+          cache-dependency-path: .build/ow-lang/pom.xml
+      - name: Compile OW to LLVM IR
+        run: |
+          set -euxo pipefail
+          bash tools/maven_retry.sh -B -ntp -f .build/ow-lang/pom.xml -DskipTests package
+          java -jar .build/ow-lang/target/OwIDE.jar deps install native
+          mkdir -p dist
+          java -jar .build/ow-lang/target/OwIDE.jar llvm native/main.ow dist/owchristmas.ll
+          java -jar .build/ow-lang/target/OwIDE.jar llvm native/smoke.ow dist/smoke.ll
+      - name: Build and package in Debian 13 (WSS-enabled libcurl)
+        run: |
+          docker run --rm --platform linux/amd64 -v "$PWD:/src" -w /src debian:13 bash tools/build_portable_native.sh
+      - name: Test in exact Pterodactyl image as non-root
+        run: |
+          set -euxo pipefail
+          docker pull --platform linux/amd64 "$PTERODACTYL_IMAGE"
+          testdir="$(mktemp -d)"
+          chmod 777 "$testdir"
+          tar -xzf dist/OWChristmas-portable-linux-x64.tar.gz -C "$testdir"
+          chmod -R a+rX "$testdir"
+          # The extraction is performed by a CI user, but the game container runs as UID 1000.
+          chmod 777 "$testdir"
+          run_bot() {
+            docker run --rm --platform linux/amd64 --user 1000:1000 \
+              --entrypoint /bin/sh -e OWCHRISTMAS_INIT_ONLY=1 -e OWCHRISTMAS_REQUIRE_WSS=1 \
+              -v "$testdir:/home/container" -w /home/container "$PTERODACTYL_IMAGE" \
+              -ec './OWChristmas-linux-x64'
+          }
+          run_bot | tee /tmp/portable-init.log
+          grep -q OWCHRISTMAS_NATIVE_INIT_PASS /tmp/portable-init.log
+          grep -q OWCHRISTMAS_WSS_PASS /tmp/portable-init.log
+          sudo sh -c "printf '\\n# preserve-config\\n' >> '$testdir/config.yml'; printf '\\n# preserve-rewards\\n' >> '$testdir/rewards.yml'"
+          sudo python3 -c "import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.execute('INSERT INTO owcord_daily_records VALUES (?,?)', ('sentinel','preserve')); c.commit()" "$testdir/.owcord-data/christmas.db"
+          run_bot
+          sudo grep -q preserve-config "$testdir/config.yml"
+          sudo grep -q preserve-rewards "$testdir/rewards.yml"
+          sudo python3 -c "import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); assert c.execute('SELECT payload FROM owcord_daily_records WHERE record_key=?', ('sentinel',)).fetchone()==('preserve',)" "$testdir/.owcord-data/christmas.db"
+          # Exercise the actual campaign schema on a second disposable installation.
+          sudo cp examples/oreostudios-2026-rewards.yml "$testdir/rewards.yml"
+          run_bot
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OWChristmas-portable-linux-x64
+          path: |
+            dist/OWChristmas-portable-linux-x64.tar.gz
+            dist/OWChristmas-portable-linux-x64.zip
+            dist/OWChristmas-portable-linux-x64.sha256
+          if-no-files-found: error
