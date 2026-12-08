@@ -250,6 +250,8 @@ main:
     call: ow_sys_fail("Guaranteed prize not queued")
   if: system_json_string(ow_sys_json_get(guaranteed,"payload"),"reward") != "Guaranteed"
     call: ow_sys_fail("Wrong guaranteed announcement")
+  if: system_json_int(guaranteed,"bonus") != 1
+    call: ow_sys_fail("Guaranteed flag was not converted to integer")
   call: ow_sys_json_close(guaranteed)
   set public_message: ow_sys_json_parse(christmas_announce_message("456","Guaranteed","2026-12-12",1))
   if: public_message == native_null()

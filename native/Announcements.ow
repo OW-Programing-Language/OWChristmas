@@ -123,7 +123,7 @@ fn christmas_announce_init(db ptr,config ptr) -> int:
 # reserving or the HTTP result is ambiguous, do not resend automatically:
 # at-most-once delivery avoids duplicate public announcements.
 fn christmas_announce_take(db ptr,guild string,campaign string) -> string:
-  set stmt: ow_sys_sqlite_prepare(db,"UPDATE owchristmas_announcements SET state='attempted' WHERE record_key=(SELECT record_key FROM owchristmas_announcements WHERE state='pending' AND record_key LIKE lower(hex(?)) || '%' ORDER BY rowid LIMIT 1) AND state='pending' RETURNING json_object('key',record_key,'payload',json(payload))")
+  set stmt: ow_sys_sqlite_prepare(db,"UPDATE owchristmas_announcements SET state='attempted' WHERE record_key=(SELECT record_key FROM owchristmas_announcements WHERE state='pending' AND record_key LIKE lower(hex(?)) || '%' ORDER BY rowid LIMIT 1) AND state='pending' RETURNING json_object('key',record_key,'payload',json(payload),'bonus',COALESCE(json_extract(payload,'$.bonus'),0))")
   if: stmt == native_null()
     return: ""
   if: ow_sys_sqlite_bind_text(stmt,1,"claims/"+guild+"/"+campaign+"/") != 0
@@ -193,7 +193,7 @@ fn christmas_announce_deliver(db ptr,config ptr,token string,channel string,guil
   set user: system_json_string(payload,"user_id")
   set reward: system_json_string(payload,"reward")
   set day: system_json_string(payload,"date")
-  set bonus: system_json_int(payload,"bonus")
+  set bonus: system_json_int(data,"bonus")
   call: ow_sys_json_close(data)
   if: christmas_announce_ignored(config,reward) == 1
     call: christmas_announce_mark(db,key,"suppressed")
