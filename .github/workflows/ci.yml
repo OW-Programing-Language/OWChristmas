@@ -24,8 +24,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - run: mvn -B -ntp -f .build/ow-lang/pom.xml -DskipTests install
-      - run: mvn -B -ntp -f .build/owcord/runtime-bridge/pom.xml -DskipTests package
+          cache: maven
+          cache-dependency-path: |
+            .build/ow-lang/pom.xml
+            .build/owcord/runtime-bridge/pom.xml
+      - run: bash tools/maven_retry.sh -B -ntp -f .build/ow-lang/pom.xml -DskipTests install
+      - run: bash tools/maven_retry.sh -B -ntp -f .build/owcord/runtime-bridge/pom.xml -DskipTests package
       - run: java -jar .build/ow-lang/target/OwIDE.jar deps install
       - run: java -jar .build/ow-lang/target/OwIDE.jar check main.ow
       - run: java -jar .build/ow-lang/target/OwIDE.jar test tests/

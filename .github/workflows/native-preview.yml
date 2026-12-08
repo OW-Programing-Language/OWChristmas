@@ -1,9 +1,9 @@
 name: OWChristmas LLVM native preview
 on:
   pull_request:
-    paths: ['native/**', '.github/workflows/native-preview.yml']
+    paths: ['native/**', 'tools/maven_retry.sh', '.github/workflows/native-preview.yml']
   push:
-    paths: ['native/**', '.github/workflows/native-preview.yml']
+    paths: ['native/**', 'tools/maven_retry.sh', '.github/workflows/native-preview.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,8 +21,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: maven
+          cache-dependency-path: |
+            .build/ow-lang/pom.xml
       - run: sudo apt-get update && sudo apt-get install -y clang pkg-config libyaml-dev libcurl4-openssl-dev libssl-dev libsqlite3-dev libjson-c-dev tzdata
-      - run: mvn -B -ntp -f .build/ow-lang/pom.xml -DskipTests package
+      - run: bash tools/maven_retry.sh -B -ntp -f .build/ow-lang/pom.xml -DskipTests package
       - name: Compile full bot and native smoke tests
         run: |
           set -euxo pipefail

@@ -1,10 +1,10 @@
 name: OWChristmas portable native (Pterodactyl)
 on:
   pull_request:
-    paths: ['native/**', 'tools/package_native_linux.py', 'tools/build_portable_native.sh', '.github/workflows/portable-native.yml']
+    paths: ['native/**', 'tools/package_native_linux.py', 'tools/build_portable_native.sh', 'tools/maven_retry.sh', '.github/workflows/portable-native.yml']
   push:
     branches: [main, 'fix/pterodactyl-portable-native']
-    paths: ['native/**', 'tools/package_native_linux.py', 'tools/build_portable_native.sh', '.github/workflows/portable-native.yml']
+    paths: ['native/**', 'tools/package_native_linux.py', 'tools/build_portable_native.sh', 'tools/maven_retry.sh', '.github/workflows/portable-native.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -29,7 +29,7 @@ jobs:
       - name: Compile OW to LLVM IR
         run: |
           set -euxo pipefail
-          mvn -B -ntp -f .build/ow-lang/pom.xml -DskipTests package
+          bash tools/maven_retry.sh -B -ntp -f .build/ow-lang/pom.xml -DskipTests package
           java -jar .build/ow-lang/target/OwIDE.jar deps install native
           mkdir -p dist
           java -jar .build/ow-lang/target/OwIDE.jar llvm native/main.ow dist/owchristmas.ll
