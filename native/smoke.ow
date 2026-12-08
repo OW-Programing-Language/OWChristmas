@@ -134,6 +134,23 @@ main:
   if: ow_sys_json_size(ow_sys_json_get(ow_sys_json_at(second_rows,1),"components")) != 4
     call: ow_sys_fail("Extended page button count")
   call: ow_sys_json_close(second_page)
+  if: christmas_settle_on(extended,extended_db,"123","2026-12-13") != 0
+    call: ow_sys_fail("Settlement without participants")
+  if: compatible_reward_claim(extended_db,"123","456","christmas-2026","2026-12-01","Fallback") != 1
+    call: ow_sys_fail("Settlement participant fixture")
+  if: christmas_settle_on(extended,extended_db,"123","2026-12-12") != 0
+    call: ow_sys_fail("Settlement before deadline")
+  if: christmas_settle_on(extended,extended_db,"123","2026-12-13") != 1
+    call: ow_sys_fail("Missing settlement after deadline")
+  if: christmas_settle_on(extended,extended_db,"123","2026-12-14") != 0
+    call: ow_sys_fail("Repeated settlement over-awarded")
+  if: compatible_reward_lookup(extended_db,"123","456","christmas-2026","2026-12-12") != ""
+    call: ow_sys_fail("Bonus consumed a regular door")
+  set bonus: compatible_reward_bonus_inventory(extended_db,"123","456","christmas-2026")
+  if: bonus != "\n2026-12-12 — Prize (guaranteed draw)"
+    call: ow_sys_fail("Guaranteed reward missing from inventory")
+  if: compatible_reward_claim_limited(extended_db,"123","789","christmas-2026","2026-12-13","Prize",1) != 2
+    call: ow_sys_fail("Bonus did not consume stock")
   call: ow_sys_sqlite_close(extended_db)
   call: ow_sys_yaml_close(extended)
   print: "OWCHRISTMAS_NATIVE_SMOKE_PASS"

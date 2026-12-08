@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: OW-Programing-Language/OWCord
-          ref: 1b7657c2d5d5bb098154c7ba72486ad60b880cab
+          ref: 8aab9eee2d39c50dfdfd69a3f4591fda001376c8
           path: .build/owcord
       - uses: actions/setup-java@v4
         with:

@@ -22,14 +22,21 @@ fn day_button(ui, config, calendar, history, day):
   set i: 0
   while: i < len(history)
     if: history[i].date == date
-      return: ui.button(id, "✓ " + str(day), 3)
+      if: map_get(history[i], "bonus", false) == false
+        return: ui.button(id, "✓ " + str(day), 3)
     set i: i + 1
   if: calendar.date == date
     return: ui.button(id, "🎁 " + str(day), 1)
   return: ui.button(id, "🔒 " + str(day), 2)
 
 fn calendar_payload(ui, config, calendar, history, page):
-  set description: "Open today's gift! One reward per day.\n🎁 Available  •  ✓ Collected  •  🔒 Unavailable\nCollected: " + str(len(history)) + "/" + str(config.end_day)
+  set collected: 0
+  set i: 0
+  while: i < len(history)
+    if: map_get(history[i], "bonus", false) == false
+      set collected: collected + 1
+    set i: i + 1
+  set description: "Open today's gift! One reward per day.\n🎁 Available  •  ✓ Collected  •  🔒 Unavailable\nCollected: " + str(collected) + "/" + str(config.end_day)
   set embed: ui.embed("🎄 Christmas Calendar " + str(config.year), description, 2263842)
   if: page == 2
     set late1: ui.row([day_button(ui, config, calendar, history, 25), day_button(ui, config, calendar, history, 26), day_button(ui, config, calendar, history, 27), day_button(ui, config, calendar, history, 28), day_button(ui, config, calendar, history, 29)])
@@ -48,12 +55,14 @@ fn calendar_payload(ui, config, calendar, history, page):
 fn show_inventory(bot, daily, event, config):
   call: bot.defer(event, 1)
   set records: daily.history(event.guild_id, event.user_id, config.campaign, config.start_date, config.end_date)
-  set content: "🎒 Christmas inventory — " + str(len(records)) + "/" + str(config.end_day) + " gifts\n"
+  set content: "🎒 Christmas inventory — " + str(len(records)) + " rewards (including guaranteed draws)\n"
   if: len(records) == 0
     set content: content + "No gifts yet. Open today's calendar door!"
   set i: 0
   while: i < len(records)
     set content: content + "\n" + records[i].date + " — " + records[i].reward
+    if: map_get(records[i], "bonus", false) == true
+      set content: content + " (guaranteed draw)"
     set i: i + 1
   call: bot.edit_original(event, content)
 
@@ -134,6 +143,26 @@ fn claim_door(bot, daily, event, config, access):
     call: bot.edit_original(event, "The date changed. Reopen the calendar.")
   return: 1
 
+# Poll even with no incoming interactions. Reopening the bot after a missed
+# deadline catches up from the existing database, without resetting stock.
+fn settle_due_rewards(daily, config, guild):
+  set names: map_keys(config.guaranteed)
+  set i: 0
+  while: i < len(names)
+    set name: names[i]
+    set deadline: day_date(config, map_get(config.deadlines, name, 0))
+    set limit: map_get(config.stock, name, 0)
+    set attempt: 0
+    while: attempt < 50
+      set outcome: daily.settle_limited(guild, config.campaign, config.zone, deadline, name, limit)
+      if: outcome.status == "awarded"
+        print: "Guaranteed Christmas reward assigned: " + name
+        set attempt: attempt + 1
+      else:
+        set attempt: 50
+    set i: i + 1
+  return: 1
+
 main:
   set config: validate_config(yaml_load("rewards.yml"))
   set access: calendar_access_config(yaml_load("config.yml"))
@@ -157,7 +186,13 @@ main:
   call: assert(bot.subcommand_handler("christmas", "inventory", "inventory") == 1)
   call: assert(bot.sync_dev_commands() == 1, "Christmas bot: register")
   print: "CHRISTMAS_BOT_READY"
+  call: settle_due_rewards(daily, config, guild)
+  set ticks: 0
   while: 1 == 1
+    set ticks: ticks + 1
+    if: ticks >= 240
+      call: settle_due_rewards(daily, config, guild)
+      set ticks: 0
     set event: bot.next(250)
     if: event.kind == "error"
       throw: "Christmas bot: Gateway error"

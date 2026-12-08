@@ -82,6 +82,7 @@ fn christmas_inventory(doc ptr,db ptr,guild string,user string) -> string:
     if: reward != ""
       set body: body + "\n" + date + " — " + reward
     set day: day+1
+  set body: body + compatible_reward_bonus_inventory(db,guild,user,campaign)
   return: native_private_text(body)
 
 fn christmas_claim(doc ptr,db ptr,guild string,user string,custom string) -> string:
@@ -136,6 +137,38 @@ fn christmas_claim(doc ptr,db ptr,guild string,user string,custom string) -> str
   if: result == 0
     return: native_private_text("Already collected: " + stored)
   return: native_private_text("You won: " + stored + "! Saved in /christmas inventory.")
+
+# At local midnight following each deadline, award any leftover units.
+# One bounded batch per poll keeps the Gateway loop responsive.
+fn christmas_settle_on(doc ptr,db ptr,guild string,asof string) -> int:
+  set stock: ow_sys_yaml_get(doc,ow_sys_yaml_root(doc),"stock")
+  set i: 0
+  set awarded: 0
+  set node: ow_sys_yaml_at(doc,stock,i)
+  while: node != 0
+    if: christmas_get(doc,node,"guaranteed") == "true"
+      set prize: christmas_get(doc,node,"name")
+      set deadline: christmas_date(christmas_year(doc),christmas_deadline(doc,prize))
+      set limit: christmas_stock(doc,prize)
+      set attempt: 0
+      while: attempt < 50
+        set outcome: compatible_reward_settle(db,guild,christmas_campaign(doc),deadline,prize,limit,asof)
+        if: outcome == 1
+          set awarded: awarded+1
+          set attempt: attempt+1
+        else:
+          if: outcome < 0
+            print: "Guaranteed reward settlement failed; will retry"
+          set attempt: 50
+    set i: i+1
+    set node: ow_sys_yaml_at(doc,stock,i)
+  return: awarded
+
+fn christmas_settle_due(doc ptr,db ptr,guild string) -> int:
+  set asof: system_owned_text(ow_sys_calendar_date(christmas_zone(doc)))
+  if: asof == ""
+    return: 0
+  return: christmas_settle_on(doc,db,guild,asof)
 
 fn christmas_command_schema() -> string:
   return: "{\"name\":\"christmas\",\"description\":\"Christmas Advent event\",\"type\":1,\"options\":[{\"type\":1,\"name\":\"calendar\",\"description\":\"Open your Christmas calendar\"},{\"type\":1,\"name\":\"inventory\",\"description\":\"See your collected gifts\"}]}"

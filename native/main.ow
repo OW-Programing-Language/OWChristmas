@@ -19,8 +19,12 @@ fn christmas_session(socket ptr,token string,intents int,doc ptr,db ptr,guild st
   set message: ""
   set ready: 0
   set started: ow_sys_monotonic_ms()
+  set next_settlement: started
   while: 1 == 1
     set now: ow_sys_monotonic_ms()
+    if: now >= next_settlement
+      call: christmas_settle_due(doc,db,guild)
+      set next_settlement: now + 60000
     if: ready == 0
       if: now - started > 30000
         return: 0-1
@@ -117,6 +121,7 @@ fn christmas_run(doc ptr,db ptr,config ptr) -> int:
     return: 1
   if: intents < 0
     return: 1
+  call: christmas_settle_due(doc,db,guild)
   if: christmas_budget(token) != 1
     print: "Discord Gateway discovery failed or single-shard budget unavailable"
     return: 1

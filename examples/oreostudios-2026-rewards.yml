@@ -1,0 +1,171 @@
+# Oreo Studios Christmas Giveaway 2026
+# Every reward pool must total exactly 100%.
+# Stock is shared across the entire calendar, per Discord server and year.
+# Names must match exactly. Rewards not listed in stock are unlimited.
+year: 2026
+timezone: Europe/Paris
+end-day: 31
+
+stock:
+  - name: "MineStrator - 1 Month MyBox Hosting"
+    quantity: 1
+    deadline-day: 31
+    guaranteed: true
+  - name: "MineStrator - Christmas Goodie"
+    quantity: 1
+    deadline-day: 12
+    guaranteed: true
+  - name: "MineStrator - EUR 25 Gift Card"
+    quantity: 1
+    deadline-day: 19
+    guaranteed: true
+  - name: "MineStrator - EUR 5 Gift Card (Oreo Studios)"
+    quantity: 2
+    deadline-day: 31
+    guaranteed: true
+  - name: "Amazon - EUR 10 Gift Card"
+    quantity: 1
+  - name: "FREE Custom Minecraft Plugin Worth €100"
+    quantity: 1
+  - name: "FREE Custom Website €150 (Register, Login, Contact Form)"
+    quantity: 1
+
+default-rewards:
+  # Festive greetings — no prize (40%)
+  - name: "Merry Christmas from Oreo Studios! Try again tomorrow!"
+    chance: 20
+  - name: "Santa says hello! No prize today. Try again tomorrow!"
+    chance: 12
+  - name: "Christmas hugs from Oreo Studios! Better luck tomorrow!"
+    chance: 8
+
+  # Common discounts (31%)
+  - name: "5% Oreo Studios Discount"
+    chance: 13
+  - name: "10% Oreo Studios Discount"
+    chance: 12
+  - name: "15% Oreo Studios Discount"
+    chance: 6
+
+  # Plugin licenses (12%)
+  - name: "FREE ModeledNPCs License"
+    chance: 2
+  - name: "FREE UltimateChristmas License"
+    chance: 2
+  - name: "FREE Trick or Treat License"
+    chance: 2
+  - name: "FREE ExtraTools License"
+    chance: 2
+  - name: "FREE ModernJobs License"
+    chance: 2
+  - name: "FREE ModernFactions License"
+    chance: 2
+
+  # Coupons (4%)
+  - name: "$10 Oreo Studios Coupon"
+    chance: 3
+  - name: "$20 Oreo Studios Coupon"
+    chance: 1
+
+  # PayPal cash prizes (5%)
+  - name: "$0.20 PayPal"
+    chance: 1
+  - name: "$0.50 PayPal"
+    chance: 1
+  - name: "$1 PayPal"
+    chance: 1
+  - name: "$2 PayPal"
+    chance: 1
+  - name: "$3 PayPal"
+    chance: 1
+
+  # Premium service (1%)
+  - name: "FREE Oreo Studios Service Worth $50"
+    chance: 1
+
+  # One custom Minecraft plugin, scope agreed with the winner.
+  - name: "FREE Custom Minecraft Plugin Worth €100"
+    chance: 1
+
+  # One custom website worth EUR 150, including user registration, login and a contact form.
+  - name: "FREE Custom Website €150 (Register, Login, Contact Form)"
+    chance: 1
+
+  # MineStrator sponsored prizes (3%, one unit of each)
+  # MyBox12: one month confirmed, second month pending partner confirmation.
+  # Keep the historical reward name to preserve existing stock.
+  # Gift card: EUR 25, digital or physical at the winner's choice.
+  - name: "MineStrator - 1 Month MyBox Hosting"
+    chance: 1
+  - name: "MineStrator - Christmas Goodie"
+    chance: 1
+  - name: "MineStrator - EUR 25 Gift Card"
+    chance: 1
+
+  # Two MineStrator gift cards fully funded by Oreo Studios.
+  - name: "MineStrator - EUR 5 Gift Card (Oreo Studios)"
+    chance: 1
+
+  # One Amazon gift card, limited across the calendar.
+  - name: "Amazon - EUR 10 Gift Card"
+    chance: 1
+
+# Christmas Eve: enhanced unlimited rewards. Expired prizes are excluded automatically.
+days:
+  24:
+    # Festive greetings — no prize (20%); no promise of another draw.
+    - name: "Merry Christmas from Oreo Studios! Thanks for playing!"
+      chance: 10
+    - name: "Santa sends his best wishes! Happy Christmas Eve!"
+      chance: 6
+    - name: "No prize today, but plenty of Christmas cheer!"
+      chance: 4
+    # Common discounts (39%)
+    - name: "5% Oreo Studios Discount"
+      chance: 14
+    - name: "10% Oreo Studios Discount"
+      chance: 15
+    - name: "15% Oreo Studios Discount"
+      chance: 10
+    - name: "FREE ModeledNPCs License"
+      chance: 3
+    - name: "FREE UltimateChristmas License"
+      chance: 3
+    - name: "FREE Trick or Treat License"
+      chance: 3
+    - name: "FREE ExtraTools License"
+      chance: 3
+    - name: "FREE ModernJobs License"
+      chance: 3
+    - name: "FREE ModernFactions License"
+      chance: 3
+    - name: "$10 Oreo Studios Coupon"
+      chance: 6
+    - name: "$20 Oreo Studios Coupon"
+      chance: 4
+    - name: "$0.20 PayPal"
+      chance: 1
+    - name: "$0.50 PayPal"
+      chance: 1
+    - name: "$1 PayPal"
+      chance: 1
+    - name: "$2 PayPal"
+      chance: 1
+    - name: "$3 PayPal"
+      chance: 1
+    - name: "FREE Oreo Studios Service Worth $50"
+      chance: 1
+    - name: "MineStrator - 1 Month MyBox Hosting"
+      chance: 1
+    - name: "MineStrator - Christmas Goodie"
+      chance: 1
+    - name: "MineStrator - EUR 25 Gift Card"
+      chance: 1
+    - name: "MineStrator - EUR 5 Gift Card (Oreo Studios)"
+      chance: 1
+    - name: "Amazon - EUR 10 Gift Card"
+      chance: 1
+    - name: "FREE Custom Minecraft Plugin Worth €100"
+      chance: 1
+    - name: "FREE Custom Website €150 (Register, Login, Contact Form)"
+      chance: 1

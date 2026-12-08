@@ -33,7 +33,7 @@ Requires JDK 17+, Maven, Git and Python 3 (configuration launcher only). From th
 git clone https://github.com/OW-Programing-Language/ow-lang.git .build/ow-lang
 git -C .build/ow-lang checkout 0ceaac59d7cc8fc47bc81e3c6e8a38bbf7349a3e
 git clone https://github.com/OW-Programing-Language/OWCord.git .build/owcord
-git -C .build/owcord checkout 1b7657c2d5d5bb098154c7ba72486ad60b880cab
+git -C .build/owcord checkout 8aab9eee2d39c50dfdfd69a3f4591fda001376c8
 mvn -f .build/ow-lang/pom.xml -DskipTests install
 mvn -f .build/owcord/runtime-bridge/pom.xml -DskipTests package
 java -jar .build/ow-lang/target/OwIDE.jar deps install
@@ -104,4 +104,6 @@ stock:
     guaranteed: true
 ```
 
-A deadline is inclusive. After it, a prize is removed from weighted selection, including daily overrides. A guaranteed prize is reserved ahead of random rewards on its deadline, one unit per eligible daily claim until its stock is exhausted. This uses the existing atomic SQLite reservation. If nobody opens a door on the deadline, this initial implementation does not yet settle the prize automatically; end-of-day fallback settlement requires a separate change. Keep an unlimited fallback in each effective pool. This is not a stock reset, and does not change delivery of external prizes.
+A deadline is inclusive. After it, a prize is removed from weighted selection, including daily overrides. A guaranteed prize is reserved ahead of random rewards on its deadline, one unit per eligible daily claim until its stock is exhausted. This uses the existing atomic SQLite reservation. If units remain after the deadline, the background poll automatically draws from users with at least one valid daily claim on or before that date. It prefers users with fewer wins of the same prize and randomly chooses among ties. Each remaining unit is stored as a bonus in the winner's inventory without consuming an ordinary door. No additional reward is created when stock is exhausted, and a restart catches up on missed deadlines. If no eligible participant has ever claimed a door by the deadline, automatic allocation is impossible; the prize remains unassigned. Eligibility for fallback is based on historical authorized claims, not a fresh Discord role check. Keep an unlimited fallback in each effective pool. This is not a stock reset, and does not change delivery of external prizes.
+
+The included `examples/oreostudios-2026-rewards.yml` preserves original stock names and the two existing probability pools, sets the MineStrator deadlines and extends the calendar to December 31. The hosting prize retains its historical one-month identity pending confirmation of the sponsored second month; do not rename a stock entry mid-campaign. Replace your live rewards.yml only after backing up the SQLite database, deploying a tested build, and checking existing stock. The bot assigns virtual prizes; an organizer must still deliver physical goods and gift codes. Releases are dispatched explicitly after validation.
