@@ -90,3 +90,18 @@ calendar:
 ```
 
 With require-all-roles false, any listed role qualifies; true requires every listed role. Enabled access with an empty list is invalid. No automatic administrator bypass. Both /christmas calendar and door buttons check the member roles supplied by Discord in each interaction. Removing a role prevents future claims, even on a previously opened calendar. Inventory remains accessible, including old prizes. No extra privileged Gateway intent or member REST lookup is needed. Old config.yml files without calendar remain unrestricted. Keep existing SQLite and rewards.yml unchanged. Native preview accepts exact matching scalar role IDs; quote IDs to ensure compatibility with both runtimes. This is a runtime gate: the slash command may still be visible to nonparticipants.
+
+## Extended calendar and prize deadlines
+
+Set `end-day: 31` in rewards.yml to enable December 25–31. The default remains 24 for existing installations. Discord limits each message to 25 buttons; navigate between two calendar pages. Keep the existing campaign year and reward names unchanged to preserve stock and claims.
+
+```yaml
+end-day: 31
+stock:
+  - name: "MineStrator - Christmas Goodie"
+    quantity: 1
+    deadline-day: 12
+    guaranteed: true
+```
+
+A deadline is inclusive. After it, a prize is removed from weighted selection, including daily overrides. A guaranteed prize is reserved ahead of random rewards on its deadline, one unit per eligible daily claim until its stock is exhausted. This uses the existing atomic SQLite reservation. If nobody opens a door on the deadline, this initial implementation does not yet settle the prize automatically; end-of-day fallback settlement requires a separate change. Keep an unlimited fallback in each effective pool. This is not a stock reset, and does not change delivery of external prizes.

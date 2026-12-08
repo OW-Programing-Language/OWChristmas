@@ -55,12 +55,15 @@ fn choose_reward(pool, ticket):
   throw: "Invalid reward pool"
 
 fn validate_config(raw):
-  call: only_keys(raw, ["year", "timezone", "default-rewards", "days", "stock"])
+  call: only_keys(raw, ["year", "timezone", "end-day", "default-rewards", "days", "stock"])
   set year: require_kind(map_get(raw, "year", 0), "int")
   call: assert(year >= 2026, "Invalid year")
   call: assert(year <= 9999, "Invalid year")
   set zone: require_kind(map_get(raw, "timezone", 0), "string")
   call: assert(len(trim(zone)) > 0, "Invalid timezone")
+  set end_day: require_kind(map_get(raw, "end-day", 24), "int")
+  if: end_day != 24
+    call: assert(end_day == 31, "end-day must be 24 or 31")
   set defaults: validate_pool(map_get(raw, "default-rewards", 0))
   set days: require_kind(map_get(raw, "days", {}), "map")
   set keys: map_keys(days)
@@ -69,15 +72,17 @@ fn validate_config(raw):
     set key: keys[i]
     set day: int(key)
     call: assert(day >= 1, "Invalid override day")
-    call: assert(day <= 24, "Invalid override day")
+    call: assert(day <= end_day, "Invalid override day")
     call: assert(str(day) == key, "Invalid override day")
     call: validate_pool(map_get(days, key, []))
     set i: i + 1
   set stock: {}
+  set deadlines: {}
+  set guaranteed: {}
   set entries: require_kind(map_get(raw, "stock", []), "array")
   set known: {}
   set day: 1
-  while: day <= 24
+  while: day <= end_day
     set pool: map_get(days, str(day), defaults)
     set i: 0
     while: i < len(pool)
@@ -87,20 +92,33 @@ fn validate_config(raw):
   set i: 0
   while: i < len(entries)
     set entry: entries[i]
-    call: only_keys(entry, ["name", "quantity"])
+    call: only_keys(entry, ["name", "quantity", "deadline-day", "guaranteed"])
     set name: require_kind(map_get(entry, "name", 0), "string")
     set limit: require_kind(map_get(entry, "quantity", 0), "int")
     call: assert(limit >= 1, "Stock must be positive: " + name)
     call: assert(map_has(known, name) == 1, "Stock references an unknown reward: " + name)
     call: assert(map_has(stock, name) == 0, "Duplicate stock entry: " + name)
     call: map_set(stock, name, limit)
+    set deadline: require_kind(map_get(entry, "deadline-day", end_day), "int")
+    call: assert(deadline >= 1, "Invalid reward deadline: " + name)
+    call: assert(deadline <= end_day, "Reward deadline exceeds calendar: " + name)
+    call: map_set(deadlines, name, deadline)
+    set guarantee: require_kind(map_get(entry, "guaranteed", false), "bool")
+    if: guarantee == true
+      call: assert(map_has(entry, "deadline-day") == 1, "Guaranteed reward needs a deadline: " + name)
+      call: map_set(guaranteed, name, 1)
     set i: i + 1
-  return: {stock: stock, year: year, zone: zone, campaign: "christmas-" + str(year), start_date: str(year) + "-12-01", end_date: str(year) + "-12-24", defaults: defaults, days: days}
+  return: {stock: stock, deadlines: deadlines, guaranteed: guaranteed, end_day: end_day, year: year, zone: zone, campaign: "christmas-" + str(year), start_date: str(year) + "-12-01", end_date: str(year) + "-12-" + str(end_day), defaults: defaults, days: days}
 
 fn roll_reward(config, day):
   call: assert(day >= 1, "Invalid day")
-  call: assert(day <= 24, "Invalid day")
-  return: choose_reward(map_get(config.days, str(day), config.defaults), secure_rand(100))
+  call: assert(day <= config.end_day, "Invalid day")
+  set pool: map_get(config.days, str(day), config.defaults)
+  set excluded: expired_rewards(config, day)
+  set total: available_weight(pool, excluded)
+  if: total == 0
+    return: ""
+  return: choose_available_reward(pool, excluded, secure_rand(total))
 
 # Draw proportionally to remaining weights. An exhausted candidate is removed
 # before the next draw, without using up the player's daily claim.
@@ -122,3 +140,14 @@ fn available_weight(pool, excluded):
       set total: total + pool[i].chance
     set i: i + 1
   return: total
+
+# Expired prizes keep their immutable stock identity, but leave future draws.
+fn expired_rewards(config, day):
+  set excluded: {}
+  set names: map_keys(config.deadlines)
+  set i: 0
+  while: i < len(names)
+    if: day > map_get(config.deadlines, names[i], config.end_day)
+      call: map_set(excluded, names[i], 1)
+    set i: i + 1
+  return: excluded

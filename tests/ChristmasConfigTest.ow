@@ -27,3 +27,14 @@ fn limited_stock_and_weighted_redraw():
   call: assert(choose_available_reward(config.defaults, excluded, 39) == "Coins")
   call: assert(available_weight(map_get(config.days, "24", []), excluded) == 0)
   call: assert(choose_available_reward(map_get(config.days, "24", []), excluded, 0) == "")
+
+@Test
+fn extended_calendar_and_deadlines():
+  set config: validate_config({year: 2026, timezone: "Europe/Paris", "end-day": 31, "default-rewards": [{name: "Prize", chance: 99}, {name: "Fallback", chance: 1}], stock: [{name: "Prize", quantity: 1, "deadline-day": 12, guaranteed: true}], days: {"31": [{name: "Final", chance: 100}]}})
+  call: assert(config.end_day == 31)
+  call: assert(config.end_date == "2026-12-31")
+  call: assert(map_size(config.guaranteed) == 1)
+  call: assert(map_has(expired_rewards(config, 12), "Prize") == 0)
+  call: assert(map_has(expired_rewards(config, 13), "Prize") == 1)
+  call: assert(roll_reward(config, 13) == "Fallback")
+  call: assert(roll_reward(config, 31) == "Final")

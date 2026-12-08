@@ -24,6 +24,24 @@ fn christmas_year(doc ptr) -> int:
 fn christmas_zone(doc ptr) -> string:
   return: christmas_get(doc,ow_sys_yaml_root(doc),"timezone")
 
+fn christmas_end_day(doc ptr) -> int:
+  set root: ow_sys_yaml_root(doc)
+  if: ow_sys_yaml_get(doc,root,"end-day") == 0
+    return: 24
+  return: ow_sys_parse_int(christmas_get(doc,root,"end-day"))
+
+fn christmas_deadline(doc ptr,name string) -> int:
+  set stock: ow_sys_yaml_get(doc,ow_sys_yaml_root(doc),"stock")
+  set i: 0
+  set node: ow_sys_yaml_at(doc,stock,i)
+  while: node != 0
+    if: christmas_get(doc,node,"name") == name
+      if: ow_sys_yaml_get(doc,node,"deadline-day") != 0
+        return: ow_sys_parse_int(christmas_get(doc,node,"deadline-day"))
+    set i: i+1
+    set node: ow_sys_yaml_at(doc,stock,i)
+  return: christmas_end_day(doc)
+
 fn christmas_pool(doc ptr,day int) -> int:
   set root: ow_sys_yaml_root(doc)
   set days: ow_sys_yaml_get(doc,root,"days")
@@ -57,7 +75,7 @@ fn christmas_stock(doc ptr,name string) -> int:
 
 fn christmas_known_reward(doc ptr,name string) -> int:
   set day: 1
-  while: day <= 24
+  while: day <= christmas_end_day(doc)
     set pool: christmas_pool(doc,day)
     set i: 0
     set node: ow_sys_yaml_at(doc,pool,i)
@@ -89,6 +107,19 @@ fn christmas_validate_stock(doc ptr) -> int:
       return: 0
     if: christmas_stock(doc,name) < 1
       return: 0
+    set deadline: christmas_deadline(doc,name)
+    if: deadline < 1
+      return: 0
+    if: deadline > christmas_end_day(doc)
+      return: 0
+    if: ow_sys_yaml_get(doc,node,"guaranteed") != 0
+      set flag: christmas_get(doc,node,"guaranteed")
+      if: flag != "true"
+        if: flag != "false"
+          return: 0
+      if: flag == "true"
+        if: ow_sys_yaml_get(doc,node,"deadline-day") == 0
+          return: 0
     set i: i+1
     set node: ow_sys_yaml_at(doc,stock,i)
   return: 1
@@ -138,12 +169,16 @@ fn christmas_validate(doc ptr) -> int:
     return: 0
   if: year > 9999
     return: 0
+  set end_day: christmas_end_day(doc)
+  if: end_day != 24
+    if: end_day != 31
+      return: 0
   set zone: ow_sys_calendar_date(christmas_zone(doc))
   if: zone == native_null()
     return: 0
   call: ow_sys_free(zone)
   set day: 1
-  while: day <= 24
+  while: day <= christmas_end_day(doc)
     if: christmas_valid_pool(doc,christmas_pool(doc,day)) != 1
       return: 0
     set day: day+1
@@ -175,7 +210,7 @@ fn christmas_today(doc ptr) -> int:
   set date: system_owned_text(ow_sys_calendar_date(christmas_zone(doc)))
   set year: christmas_year(doc)
   set day: 1
-  while: day <= 24
+  while: day <= christmas_end_day(doc)
     if: date == christmas_date(year,day)
       return: day
     set day: day+1
@@ -195,8 +230,10 @@ fn christmas_available_weight(doc ptr,day int,excluded string_array) -> int:
   set total: 0
   set node: ow_sys_yaml_at(doc,pool,i)
   while: node != 0
-    if: christmas_excluded(excluded,christmas_get(doc,node,"name")) == 0
-      set total: total+ow_sys_parse_int(christmas_get(doc,node,"chance"))
+    set name: christmas_get(doc,node,"name")
+    if: day <= christmas_deadline(doc,name)
+      if: christmas_excluded(excluded,name) == 0
+        set total: total+ow_sys_parse_int(christmas_get(doc,node,"chance"))
     set i: i+1
     set node: ow_sys_yaml_at(doc,pool,i)
   return: total
@@ -209,11 +246,12 @@ fn christmas_choose_available(doc ptr,day int,excluded string_array,ticket int) 
   set node: ow_sys_yaml_at(doc,pool,i)
   while: node != 0
     set name: christmas_get(doc,node,"name")
-    if: christmas_excluded(excluded,name) == 0
-      set chance: ow_sys_parse_int(christmas_get(doc,node,"chance"))
-      if: ticket < chance
-        return: name
-      set ticket: ticket-chance
+    if: day <= christmas_deadline(doc,name)
+      if: christmas_excluded(excluded,name) == 0
+        set chance: ow_sys_parse_int(christmas_get(doc,node,"chance"))
+        if: ticket < chance
+          return: name
+        set ticket: ticket-chance
     set i: i+1
     set node: ow_sys_yaml_at(doc,pool,i)
   return: ""

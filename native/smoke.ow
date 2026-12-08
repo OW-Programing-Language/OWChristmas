@@ -114,4 +114,26 @@ main:
   call: ow_sys_json_close(allowed)
   call: ow_sys_json_close(denied)
   call: ow_sys_json_close(both)
+  set extended: ow_sys_yaml_parse("year: 2026\ntimezone: Europe/Paris\nend-day: 31\ndefault-rewards:\n  - name: Prize\n    chance: 99\n  - name: Fallback\n    chance: 1\nstock:\n  - name: Prize\n    quantity: 1\n    deadline-day: 12\n    guaranteed: true\n")
+  if: christmas_validate(extended) != 1
+    call: ow_sys_fail("Extended calendar rejected")
+  if: christmas_deadline(extended,"Prize") != 12
+    call: ow_sys_fail("Deadline lost")
+  set empty: array(100,"")
+  if: christmas_available_weight(extended,12,empty) != 100
+    call: ow_sys_fail("Deadline day excluded")
+  if: christmas_available_weight(extended,13,empty) != 1
+    call: ow_sys_fail("Expired prize still available")
+  if: christmas_choose_available(extended,13,empty,0) != "Fallback"
+    call: ow_sys_fail("Expired reward selected")
+  set extended_db: compatible_rewards_open(":memory:")
+  set second_page: ow_sys_json_parse(christmas_calendar_page(extended,extended_db,"123","456",2))
+  set second_rows: ow_sys_json_get(second_page,"components")
+  if: ow_sys_json_size(second_rows) != 2
+    call: ow_sys_fail("Extended page row count")
+  if: ow_sys_json_size(ow_sys_json_get(ow_sys_json_at(second_rows,1),"components")) != 4
+    call: ow_sys_fail("Extended page button count")
+  call: ow_sys_json_close(second_page)
+  call: ow_sys_sqlite_close(extended_db)
+  call: ow_sys_yaml_close(extended)
   print: "OWCHRISTMAS_NATIVE_SMOKE_PASS"
