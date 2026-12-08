@@ -7,6 +7,8 @@ fn christmas_access_node(config ptr) -> int:
   if: ow_sys_yaml_kind(config,calendar) != 3
     return: 0-1
   set access: ow_sys_yaml_get(config,calendar,"access")
+  if: access == 0
+    return: 0
   if: ow_sys_yaml_kind(config,access) != 3
     return: 0-1
   return: access
@@ -32,7 +34,24 @@ fn christmas_access_denied(config ptr) -> string:
       return: system_text(ow_sys_yaml_scalar(config,node))
   return: "You need an eligible Discord role to participate in the Christmas calendar!"
 
+fn christmas_catchup(config ptr) -> int:
+  set calendar: ow_sys_yaml_get(config,ow_sys_yaml_root(config),"calendar")
+  if: calendar == 0
+    return: 0
+  if: ow_sys_yaml_kind(config,calendar) != 3
+    return: 0-1
+  if: ow_sys_yaml_get(config,calendar,"allow-missed-days") == 0
+    return: 0
+  set value: christmas_get(config,calendar,"allow-missed-days")
+  if: value == "true"
+    return: 1
+  if: value == "false"
+    return: 0
+  return: 0-1
+
 fn christmas_access_validate(config ptr) -> int:
+  if: christmas_catchup(config) < 0
+    return: 0
   set enabled: christmas_access_enabled(config)
   if: enabled < 0
     return: 0

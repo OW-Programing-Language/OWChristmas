@@ -21,7 +21,7 @@ main:
   if: compatible_reward_claim(db,"123","456","christmas-2026","2026-12-01","Existing gift") != 1
     call: ow_sys_fail("Native smoke assertion 6 failed")
     return: 1
-  set calendar: ow_sys_json_parse(christmas_calendar(doc,db,"123","456"))
+  set calendar: ow_sys_json_parse(christmas_calendar_page_at(doc,db,"123","456",1,8,0))
   if: calendar == native_null()
     call: ow_sys_fail("Native smoke assertion 7 failed")
     return: 1
@@ -127,7 +127,7 @@ main:
   if: christmas_choose_available(extended,13,empty,0) != "Fallback"
     call: ow_sys_fail("Expired reward selected")
   set extended_db: compatible_rewards_open(":memory:")
-  set second_page: ow_sys_json_parse(christmas_calendar_page(extended,extended_db,"123","456",2))
+  set second_page: ow_sys_json_parse(christmas_calendar_page_at(extended,extended_db,"123","456",2,28,1))
   set second_rows: ow_sys_json_get(second_page,"components")
   if: ow_sys_json_size(second_rows) != 2
     call: ow_sys_fail("Extended page row count")
@@ -153,4 +153,51 @@ main:
     call: ow_sys_fail("Bonus did not consume stock")
   call: ow_sys_sqlite_close(extended_db)
   call: ow_sys_yaml_close(extended)
+  set catchup_config: ow_sys_yaml_parse("calendar:\n  allow-missed-days: true\n")
+  if: christmas_access_validate(catchup_config) != 1
+    call: ow_sys_fail("Catch-up-only configuration rejected")
+  if: christmas_catchup(catchup_config) != 1
+    call: ow_sys_fail("Catch-up setting missing")
+  call: ow_sys_yaml_close(catchup_config)
+  set invalid_catchup: ow_sys_yaml_parse("calendar:\n  allow-missed-days: maybe\n")
+  if: christmas_access_validate(invalid_catchup) != 0
+    call: ow_sys_fail("Invalid catch-up setting accepted")
+  call: ow_sys_yaml_close(invalid_catchup)
+  set catchup_rewards: ow_sys_yaml_parse("year: 2026\ntimezone: Europe/Paris\nend-day: 31\ndefault-rewards:\n  - name: Prize\n    chance: 99\n  - name: Coins\n    chance: 1\nstock:\n  - name: Prize\n    quantity: 1\n    deadline-day: 12\n    guaranteed: true\n")
+  set catchup_db: compatible_rewards_open(":memory:")
+  if: christmas_requested_day(catchup_rewards,"christmas-2026-day-1",8,0) != 0
+    call: ow_sys_fail("Legacy past door unlocked")
+  if: christmas_requested_day(catchup_rewards,"christmas-2026-day-1",8,1) != 1
+    call: ow_sys_fail("Missed door locked")
+  if: christmas_requested_day(catchup_rewards,"christmas-2026-day-9",8,1) != 0
+    call: ow_sys_fail("Future door unlocked")
+  if: christmas_requested_day(catchup_rewards,"christmas-2026-day-1",0,1) != 0
+    call: ow_sys_fail("Closed campaign unlocked")
+  if: christmas_requested_day(catchup_rewards,"christmas-2025-day-1",8,1) != 0
+    call: ow_sys_fail("Stale campaign accepted")
+  set catchup_page: ow_sys_json_parse(christmas_calendar_page_at(catchup_rewards,catchup_db,"123","456",1,8,1))
+  set catchup_buttons: ow_sys_json_get(ow_sys_json_at(ow_sys_json_get(catchup_page,"components"),0),"components")
+  if: system_json_int(ow_sys_json_at(catchup_buttons,0),"style") != 1
+    call: ow_sys_fail("Missed door UI locked")
+  call: ow_sys_json_close(catchup_page)
+  if: christmas_available_weight_at(catchup_rewards,1,13,empty) != 1
+    call: ow_sys_fail("Expired prize allowed by missed door")
+  if: christmas_choose_available_at(catchup_rewards,1,13,empty,0) != "Coins"
+    call: ow_sys_fail("Expired prize selected by missed door")
+  if: christmas_claim_record(catchup_db,"123","456","christmas-2026","2026-12-01","2026-12-13","Coins",0) != 1
+    call: ow_sys_fail("Catch-up claim failed")
+  if: christmas_claim_record(catchup_db,"123","456","christmas-2026","2026-12-01","2026-12-13","Coins",0) != 0
+    call: ow_sys_fail("Duplicate catch-up claim")
+  if: christmas_settle_on(catchup_rewards,catchup_db,"123","2026-12-13") != 0
+    call: ow_sys_fail("Late participant became eligible for expired prize")
+  if: christmas_claim_record(catchup_db,"123","789","christmas-2026","2026-12-02","2026-12-10","Coins",0) != 1
+    call: ow_sys_fail("Early catch-up claim failed")
+  if: christmas_settle_on(catchup_rewards,catchup_db,"123","2026-12-13") != 1
+    call: ow_sys_fail("Eligible catch-up participant missing")
+  if: compatible_reward_bonus_inventory(catchup_db,"123","456","christmas-2026") != ""
+    call: ow_sys_fail("Late participant awarded expired prize")
+  if: compatible_reward_bonus_inventory(catchup_db,"123","789","christmas-2026") != "\n2026-12-12 — Prize (guaranteed draw)"
+    call: ow_sys_fail("Eligible participant not awarded")
+  call: ow_sys_sqlite_close(catchup_db)
+  call: ow_sys_yaml_close(catchup_rewards)
   print: "OWCHRISTMAS_NATIVE_SMOKE_PASS"

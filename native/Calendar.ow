@@ -1,5 +1,5 @@
 import "Access.ow"
-import "@owcord/native/CompatibleRewards.ow"
+import "CatchupStorage.ow"
 import "@owcord/native/NativeInteractions.ow"
 
 fn christmas_campaign(doc ptr) -> string:
@@ -8,10 +8,33 @@ fn christmas_campaign(doc ptr) -> string:
 fn christmas_button(id string,label string,style int) -> string:
   return: "{\"type\":2,\"style\":" + christmas_number(style) + ",\"custom_id\":" + system_json_quote(id) + ",\"label\":" + system_json_quote(label) + "}"
 
-fn christmas_calendar_page(doc ptr,db ptr,guild string,user string,page int) -> string:
-  set today: christmas_today(doc)
+fn christmas_day_available(day int,today int,catchup int) -> int:
+  if: today < 1
+    return: 0
+  if: day < 1
+    return: 0
+  if: day == today
+    return: 1
+  if: catchup == 1
+    if: day < today
+      return: 1
+  return: 0
+
+fn christmas_requested_day(doc ptr,custom string,today int,catchup int) -> int:
+  set day: 1
+  while: day <= christmas_end_day(doc)
+    if: custom == christmas_campaign(doc)+"-day-"+christmas_number(day)
+      if: christmas_day_available(day,today,catchup) == 1
+        return: day
+    set day: day+1
+  return: 0
+
+fn christmas_calendar_page_at(doc ptr,db ptr,guild string,user string,page int,today int,catchup int) -> string:
   set year: christmas_year(doc)
   set campaign: christmas_campaign(doc)
+  set description: "Open today's gift! One reward per day."
+  if: catchup == 1
+    set description: "Open today's gift or any missed door. One reward per door."
   set components: "["
   set day: 1
   set last: 25
@@ -36,7 +59,7 @@ fn christmas_calendar_page(doc ptr,db ptr,guild string,user string,page int) -> 
         if: first == 25
           set style: 2
           set label: "Locked 25"
-          if: day == today
+          if: christmas_day_available(day,today,catchup) == 1
             set style: 1
             set label: "Gift 25"
           if: compatible_reward_lookup(db,guild,user,campaign,christmas_date(year,day)) != ""
@@ -54,7 +77,7 @@ fn christmas_calendar_page(doc ptr,db ptr,guild string,user string,page int) -> 
       else:
         set style: 2
         set label: "Locked " + christmas_number(day)
-        if: day == today
+        if: christmas_day_available(day,today,catchup) == 1
           set style: 1
           set label: "Gift " + christmas_number(day)
         if: compatible_reward_lookup(db,guild,user,campaign,christmas_date(year,day)) != ""
@@ -64,12 +87,17 @@ fn christmas_calendar_page(doc ptr,db ptr,guild string,user string,page int) -> 
       set col: col+1
       set day: day+1
     set components: components + "]}"
-  return: "{\"flags\":64,\"embeds\":[{\"title\":\"Christmas Calendar " + christmas_number(year) + "\",\"description\":\"Open today's gift! One reward per day.\",\"color\":2263842}],\"components\":" + components + "]}"
+  return: "{\"flags\":64,\"embeds\":[{\"title\":\"Christmas Calendar " + christmas_number(year) + "\",\"description\":" + system_json_quote(description) + ",\"color\":2263842}],\"components\":" + components + "]}"
 
-fn christmas_calendar(doc ptr,db ptr,guild string,user string) -> string:
+fn christmas_calendar_page(doc ptr,db ptr,guild string,user string,page int,catchup int) -> string:
+  if: christmas_end_day(doc) != 31
+    set page: 1
+  return: christmas_calendar_page_at(doc,db,guild,user,page,christmas_today(doc),catchup)
+
+fn christmas_calendar(doc ptr,db ptr,guild string,user string,catchup int) -> string:
   if: christmas_today(doc) > 24
-    return: christmas_calendar_page(doc,db,guild,user,2)
-  return: christmas_calendar_page(doc,db,guild,user,1)
+    return: christmas_calendar_page(doc,db,guild,user,2,catchup)
+  return: christmas_calendar_page(doc,db,guild,user,1,catchup)
 
 fn christmas_inventory(doc ptr,db ptr,guild string,user string) -> string:
   set year: christmas_year(doc)
@@ -85,14 +113,16 @@ fn christmas_inventory(doc ptr,db ptr,guild string,user string) -> string:
   set body: body + compatible_reward_bonus_inventory(db,guild,user,campaign)
   return: native_private_text(body)
 
-fn christmas_claim(doc ptr,db ptr,guild string,user string,custom string) -> string:
+fn christmas_claim(doc ptr,db ptr,guild string,user string,custom string,catchup int) -> string:
   set today: christmas_today(doc)
   set campaign: christmas_campaign(doc)
   if: today == 0
     return: native_private_text("The Christmas calendar is closed.")
-  if: custom != campaign + "-day-" + christmas_number(today)
-    return: native_private_text("You can only open today's gift.")
-  set date: christmas_date(christmas_year(doc),today)
+  set day: christmas_requested_day(doc,custom,today,catchup)
+  if: day == 0
+    return: native_private_text("That door is unavailable.")
+  set date: christmas_date(christmas_year(doc),day)
+  set participated_on: christmas_date(christmas_year(doc),today)
   set existing: compatible_reward_lookup(db,guild,user,campaign,date)
   if: existing != ""
     return: native_private_text("Already collected: " + existing)
@@ -102,31 +132,32 @@ fn christmas_claim(doc ptr,db ptr,guild string,user string,custom string) -> str
   set stock: ow_sys_yaml_get(doc,ow_sys_yaml_root(doc),"stock")
   set i: 0
   set node: ow_sys_yaml_at(doc,stock,i)
-  while: node != 0
-    set prize: christmas_get(doc,node,"name")
-    if: christmas_get(doc,node,"guaranteed") == "true"
-      if: christmas_deadline(doc,prize) == today
-        if: christmas_today(doc) != today
-          return: native_private_text("The date changed. Reopen the calendar.")
-        set result: compatible_reward_claim_limited(db,guild,user,campaign,date,prize,christmas_stock(doc,prize))
-    set i: i+1
-    set node: ow_sys_yaml_at(doc,stock,i)
-    if: result != 2
-      set node: 0
-  set total: christmas_available_weight(doc,today,excluded)
+  if: day == today
+    while: node != 0
+      set prize: christmas_get(doc,node,"name")
+      if: christmas_get(doc,node,"guaranteed") == "true"
+        if: christmas_deadline(doc,prize) == today
+          if: christmas_today(doc) != today
+            return: native_private_text("The date changed. Reopen the calendar.")
+          set result: christmas_claim_record(db,guild,user,campaign,date,participated_on,prize,christmas_stock(doc,prize))
+      set i: i+1
+      set node: ow_sys_yaml_at(doc,stock,i)
+      if: result != 2
+        set node: 0
+  set total: christmas_available_weight_at(doc,day,today,excluded)
   if: result != 2
     set total: 0
   while: total > 0
-    set reward: christmas_choose_available(doc,today,excluded,ow_sys_secure_rand(total))
+    set reward: christmas_choose_available_at(doc,day,today,excluded,ow_sys_secure_rand(total))
     if: reward == ""
       return: native_private_text("Reward temporarily unavailable.")
     if: christmas_today(doc) != today
       return: native_private_text("The date changed. Reopen the calendar.")
-    set result: compatible_reward_claim_limited(db,guild,user,campaign,date,reward,christmas_stock(doc,reward))
+    set result: christmas_claim_record(db,guild,user,campaign,date,participated_on,reward,christmas_stock(doc,reward))
     if: result == 2
       set excluded[count]: reward
       set count: count+1
-      set total: christmas_available_weight(doc,today,excluded)
+      set total: christmas_available_weight_at(doc,day,today,excluded)
     else:
       set total: 0
   if: result == 2
@@ -152,7 +183,7 @@ fn christmas_settle_on(doc ptr,db ptr,guild string,asof string) -> int:
       set limit: christmas_stock(doc,prize)
       set attempt: 0
       while: attempt < 50
-        set outcome: compatible_reward_settle(db,guild,christmas_campaign(doc),deadline,prize,limit,asof)
+        set outcome: christmas_settle_record(db,guild,christmas_campaign(doc),deadline,prize,limit,asof)
         if: outcome == 1
           set awarded: awarded+1
           set attempt: attempt+1
@@ -195,7 +226,7 @@ fn christmas_response(doc ptr,db ptr,guild string,event ptr,config ptr) -> strin
     if: sub == "calendar"
       if: christmas_access_allowed(config,event) != 1
         return: native_private_text(christmas_access_denied(config))
-      set response: christmas_calendar(doc,db,guild,user)
+      set response: christmas_calendar(doc,db,guild,user,christmas_catchup(config))
     else if: sub == "inventory"
       set response: christmas_inventory(doc,db,guild,user)
   else if: kind == 3
@@ -206,11 +237,11 @@ fn christmas_response(doc ptr,db ptr,guild string,event ptr,config ptr) -> strin
       if: christmas_access_allowed(config,event) != 1
         return: native_private_text(christmas_access_denied(config))
       if: custom == christmas_campaign(doc)+"-page-1"
-        set response: christmas_calendar_page(doc,db,guild,user,1)
+        set response: christmas_calendar_page(doc,db,guild,user,1,christmas_catchup(config))
       else if: custom == christmas_campaign(doc)+"-page-2"
-        set response: christmas_calendar_page(doc,db,guild,user,2)
+        set response: christmas_calendar_page(doc,db,guild,user,2,christmas_catchup(config))
       else:
-        set response: christmas_claim(doc,db,guild,user,custom)
+        set response: christmas_claim(doc,db,guild,user,custom,christmas_catchup(config))
   return: response
 
 fn christmas_handle(doc ptr,db ptr,guild string,event ptr,config ptr) -> int:

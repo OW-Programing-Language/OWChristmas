@@ -1,0 +1,86 @@
+import "@owcord/native/CompatibleRewards.ow"
+
+# Same atomic SQLite key and stock scope as OWCord; record the actual local
+# participation date separately from the door date so a late claim cannot
+# make someone eligible for a guaranteed draw whose deadline already passed.
+# Old records without participated_on retain their original door date.
+fn christmas_claim_record(db ptr,guild string,user string,campaign string,day string,participated_on string,reward string,limit int) -> int:
+  if: reward == ""
+    return: 0-1
+  if: limit < 0
+    return: 0-1
+  set stamp: system_owned_text(ow_sys_utc_timestamp())
+  set payload: "{\"guild_id\":" + system_json_quote(guild) + ",\"user_id\":" + system_json_quote(user) + ",\"campaign\":" + system_json_quote(campaign) + ",\"date\":" + system_json_quote(day) + ",\"participated_on\":" + system_json_quote(participated_on) + ",\"reward\":" + system_json_quote(reward) + ",\"claimed_at\":" + system_json_quote(stamp) + "}"
+  set stmt: ow_sys_sqlite_prepare(db,"INSERT INTO owcord_daily_records(record_key,payload) SELECT lower(hex(?)),? WHERE (?=0 OR (SELECT COUNT(*) FROM owcord_daily_records WHERE record_key LIKE lower(hex(?)) || '%' AND json_extract(payload,'$.reward')=?) < ?) ON CONFLICT(record_key) DO NOTHING RETURNING payload")
+  if: stmt == native_null()
+    return: 0-1
+  if: ow_sys_sqlite_bind_text(stmt,1,compatible_reward_key(guild,user,campaign,day)) != 0
+    call: ow_sys_sqlite_finalize(stmt)
+    return: 0-1
+  if: ow_sys_sqlite_bind_text(stmt,2,payload) != 0
+    call: ow_sys_sqlite_finalize(stmt)
+    return: 0-1
+  if: ow_sys_sqlite_bind_int(stmt,3,limit) != 0
+    call: ow_sys_sqlite_finalize(stmt)
+    return: 0-1
+  if: ow_sys_sqlite_bind_text(stmt,4,"claims/" + guild + "/" + campaign + "/") != 0
+    call: ow_sys_sqlite_finalize(stmt)
+    return: 0-1
+  if: ow_sys_sqlite_bind_text(stmt,5,reward) != 0
+    call: ow_sys_sqlite_finalize(stmt)
+    return: 0-1
+  if: ow_sys_sqlite_bind_int(stmt,6,limit) != 0
+    call: ow_sys_sqlite_finalize(stmt)
+    return: 0-1
+  set status: ow_sys_sqlite_step(stmt)
+  if: status == 100
+    set end: ow_sys_sqlite_step(stmt)
+    set finish: ow_sys_sqlite_finalize(stmt)
+    if: end == 101
+      if: finish == 0
+        return: 1
+    return: 0-1
+  set finish: ow_sys_sqlite_finalize(stmt)
+  if: status == 101
+    if: finish == 0
+      if: compatible_reward_lookup(db,guild,user,campaign,day) != ""
+        return: 0
+      if: limit > 0
+        return: 2
+  return: 0-1
+
+
+fn christmas_settle_record(db ptr,guild string,campaign string,deadline string,reward string,limit int,asof string) -> int:
+  if: limit < 1
+    return: 0-1
+  if: reward == ""
+    return: 0-1
+  set stamp: system_owned_text(ow_sys_utc_timestamp())
+  set stmt: ow_sys_sqlite_prepare(db,"WITH params(prefix,guild,campaign,deadline,reward,qty,stamp,asof) AS (VALUES(?,?,?,?,?,?,?,?)), records AS (SELECT payload FROM owcord_daily_records,params WHERE record_key LIKE lower(hex(prefix)) || '%'), stock AS (SELECT count(*) AS used FROM records,params WHERE json_extract(payload,'$.reward')=reward), participants AS (SELECT json_extract(payload,'$.user_id') AS uid,SUM(CASE WHEN json_extract(payload,'$.reward')=reward THEN 1 ELSE 0 END) AS wins FROM records,params WHERE COALESCE(json_extract(payload,'$.participated_on'),json_extract(payload,'$.date'))<=deadline GROUP BY uid HAVING SUM(CASE WHEN COALESCE(json_extract(payload,'$.bonus'),0)=0 THEN 1 ELSE 0 END)>0 ORDER BY wins,random() LIMIT 1) INSERT INTO owcord_daily_records(record_key,payload) SELECT lower(hex(prefix || uid || '/' || deadline || '~bonus~' || hex(reward) || '/' || (used+1))),json_object('guild_id',guild,'user_id',uid,'campaign',campaign,'date',deadline,'reward',reward,'claimed_at',stamp,'bonus',json('true')) FROM params,stock,participants WHERE used<qty AND asof>deadline ON CONFLICT(record_key) DO NOTHING RETURNING payload")
+  if: stmt == native_null()
+    return: 0-1
+  set bound: ow_sys_sqlite_bind_text(stmt,1,"claims/"+guild+"/"+campaign+"/")
+  set bound: bound+ow_sys_sqlite_bind_text(stmt,2,guild)
+  set bound: bound+ow_sys_sqlite_bind_text(stmt,3,campaign)
+  set bound: bound+ow_sys_sqlite_bind_text(stmt,4,deadline)
+  set bound: bound+ow_sys_sqlite_bind_text(stmt,5,reward)
+  set bound: bound+ow_sys_sqlite_bind_int(stmt,6,limit)
+  set bound: bound+ow_sys_sqlite_bind_text(stmt,7,stamp)
+  set bound: bound+ow_sys_sqlite_bind_text(stmt,8,asof)
+  if: bound != 0
+    call: ow_sys_sqlite_finalize(stmt)
+    return: 0-1
+  set status: ow_sys_sqlite_step(stmt)
+  if: status == 100
+    set end: ow_sys_sqlite_step(stmt)
+    set finish: ow_sys_sqlite_finalize(stmt)
+    if: end == 101
+      if: finish == 0
+        return: 1
+    return: 0-1
+  set finish: ow_sys_sqlite_finalize(stmt)
+  if: status == 101
+    if: finish == 0
+      return: 0
+  return: 0-1
+
