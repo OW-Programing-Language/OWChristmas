@@ -130,14 +130,14 @@ fn christmas_announce_take(db ptr,guild string,campaign string) -> string:
     call: ow_sys_sqlite_finalize(stmt)
     return: ""
   set status: ow_sys_sqlite_step(stmt)
-  set entry: ""
+  set queued_text: ""
   if: status == 100
-    set entry: system_text(ow_sys_sqlite_text(stmt,0))
+    set queued_text: system_text(ow_sys_sqlite_text(stmt,0))
     set status: ow_sys_sqlite_step(stmt)
   set finish: ow_sys_sqlite_finalize(stmt)
   if: status == 101
     if: finish == 0
-      return: entry
+      return: queued_text
   return: ""
 
 fn christmas_announce_mark(db ptr,key string,state string) -> int:
@@ -182,10 +182,10 @@ fn christmas_announce_channel_ok(token string,channel string,guild string) -> in
 # Return 429 only when Discord definitively rejected a rate-limited message;
 # retry that item later. Other failures remain recorded for operator review.
 fn christmas_announce_deliver(db ptr,config ptr,token string,channel string,guild string,campaign string) -> int:
-  set entry: christmas_announce_take(db,guild,campaign)
-  if: entry == ""
+  set queued_text: christmas_announce_take(db,guild,campaign)
+  if: queued_text == ""
     return: 0
-  set data: ow_sys_json_parse(entry)
+  set data: ow_sys_json_parse(queued_text)
   if: data == native_null()
     return: 0-1
   set key: system_json_string(data,"key")
