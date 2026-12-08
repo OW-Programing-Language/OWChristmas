@@ -15,3 +15,17 @@ Use the `OWChristmas portable native (Pterodactyl)` workflow artifact rather tha
 ## Missed doors (native)
 
 Set `calendar.allow-missed-days: true` in config.yml, alongside the existing `calendar.access` section. The default is false. During the active December campaign, eligible users can open missed doors once per door; future doors and closed campaigns remain unavailable. A missed door uses its own reward pool, with deadlines evaluated against the actual local claim date. Guaranteed deadline-day priority applies to today's door only. Actual participation dates are stored separately from historical door dates, so backdated claims do not grant eligibility for already expired guaranteed draws. Existing stock, inventory and SQLite keys are preserved. This option is supported by the LLVM native bot, not by the legacy JVM launcher; do not switch back to the legacy launcher for an active catch-up campaign.
+
+## Public winner announcements (native)
+
+Add the following to the existing calendar section of config.yml (leave the access and missed-day settings intact):
+
+```yaml
+calendar:
+  announcements:
+    enabled: true
+    channel-id: "YOUR_DISCORD_CHANNEL_ID"
+    ignored-rewards: []
+```
+
+The bot needs View Channel, Send Messages and Embed Links in that guild channel. It verifies guild ownership on startup. Private interaction responses and inventories remain unchanged. Only new regular and guaranteed bonus claims are queued atomically with the claim; existing claims are never backfilled. The six default Oreo Studios consolation messages are ignored; add exact custom no-prize reward names to ignored-rewards. Only the winner can be mentioned (no role or everyone mentions). New announcements are sent from a durable SQLite outbox, one at a time; a definite HTTP 429 is retried after a cooldown. To avoid duplicates, an ambiguous network failure or crash during delivery is not automatically retried; inspect attempted/failed states in owchristmas_announcements for operator review. No reward is rolled back by an announcement delivery failure. Configuration defaults to disabled, and only the native bot supports this option.
