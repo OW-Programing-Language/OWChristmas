@@ -1,11 +1,12 @@
 import "Calendar.ow"
+import "Announcements.ow"
 import "@owcord/native/NativeGateway.ow"
 import "@flow/src/native/Flow.ow"
 
 # Single-shard experimental native session. No JVM or Go launcher.
 # Retain a session ID and sequence for resumable disconnects. The caller
 # supervises bounded reconnect attempts; no credentials are printed.
-fn christmas_session(socket ptr,token string,intents int,doc ptr,db ptr,guild string,state array,session string_array,config ptr) -> int:
+fn christmas_session(socket ptr,token string,intents int,doc ptr,db ptr,guild string,state array,session string_array,config ptr,channel string) -> int:
   set interval: native_gateway_interval(native_gateway_message(socket,15000))
   if: interval == 0
     return: 0-1
@@ -20,6 +21,7 @@ fn christmas_session(socket ptr,token string,intents int,doc ptr,db ptr,guild st
   set ready: 0
   set started: ow_sys_monotonic_ms()
   set next_settlement: started
+  set next_announcement: started
   while: 1 == 1
     set now: ow_sys_monotonic_ms()
     if: now >= next_settlement
@@ -34,6 +36,14 @@ fn christmas_session(socket ptr,token string,intents int,doc ptr,db ptr,guild st
       if: native_gateway_send_heartbeat(socket,state) != 0
         return: 0-1
       set heartbeat: now + interval
+    if: ready == 1
+      if: channel != ""
+        if: now >= next_announcement
+          if: heartbeat-now > 16000
+            set outcome: christmas_announce_deliver(db,config,token,channel,guild,christmas_campaign(doc))
+            set next_announcement: ow_sys_monotonic_ms()+2000
+            if: outcome == 429
+              set next_announcement: ow_sys_monotonic_ms()+60000
     set status: native_gateway_poll(socket)
     if: status < 0
       return: 0-1
@@ -121,6 +131,11 @@ fn christmas_run(doc ptr,db ptr,config ptr) -> int:
     return: 1
   if: intents < 0
     return: 1
+  set channel: christmas_announce_channel(config)
+  if: channel != ""
+    if: christmas_announce_channel_ok(token,channel,guild) != 1
+      print: "Winner announcement channel unavailable or outside configured guild; announcements paused"
+      set channel: ""
   call: christmas_settle_due(doc,db,guild)
   if: christmas_budget(token) != 1
     print: "Discord Gateway discovery failed or single-shard budget unavailable"
@@ -139,7 +154,7 @@ fn christmas_run(doc ptr,db ptr,config ptr) -> int:
   while: attempts < 5
     set socket: native_gateway_open()
     if: socket != native_null()
-      set result: christmas_session(socket,token,intents,doc,db,guild,state,session,config)
+      set result: christmas_session(socket,token,intents,doc,db,guild,state,session,config,channel)
       call: native_gateway_close(socket)
       if: result == 0-3
         return: 1
@@ -204,6 +219,13 @@ main:
   call: flow_native_started(life,plan,net,0)
   set db: compatible_rewards_open(christmas_get(config,storage,"sqlite-path"))
   if: db == native_null()
+    call: ow_sys_net_cleanup()
+    call: ow_sys_yaml_close(config)
+    call: ow_sys_yaml_close(rewards)
+    return: 1
+  if: christmas_announce_init(db,config) != 1
+    print: "Invalid calendar.announcements configuration or announcement storage unavailable"
+    call: ow_sys_sqlite_close(db)
     call: ow_sys_net_cleanup()
     call: ow_sys_yaml_close(config)
     call: ow_sys_yaml_close(rewards)

@@ -1,4 +1,5 @@
 import "Calendar.ow"
+import "Announcements.ow"
 
 main:
   set doc: ow_sys_yaml_parse("year: 2026\ntimezone: Europe/Paris\ndefault-rewards:\n  - name: First\n    chance: 60\n  - name: Second\n    chance: 40\ndays:\n  24:\n    - name: Eve\n      chance: 100\n")
@@ -200,4 +201,64 @@ main:
     call: ow_sys_fail("Eligible participant not awarded")
   call: ow_sys_sqlite_close(catchup_db)
   call: ow_sys_yaml_close(catchup_rewards)
+  set announcement_config: ow_sys_yaml_parse("calendar:\n  announcements:\n    enabled: true\n    channel-id: \"123456789012345678\"\n    ignored-rewards: [\"Nothing\"]\n")
+  set announcement_db: compatible_rewards_open(":memory:")
+  if: christmas_claim_record(announcement_db,"123","456","christmas-2026","2026-12-01","2026-12-01","Legacy",0) != 1
+    call: ow_sys_fail("Announcement legacy fixture")
+  if: christmas_announce_init(announcement_db,announcement_config) != 1
+    call: ow_sys_fail("Announcement setup failed")
+  if: christmas_announce_take(announcement_db,"123","christmas-2026") != ""
+    call: ow_sys_fail("Historic claims replayed")
+  if: christmas_announce_ignored(announcement_config,"Nothing") != 1
+    call: ow_sys_fail("Custom no-prize not ignored")
+  if: christmas_announce_ignored(announcement_config,"Santa says hello! No prize today. Try again tomorrow!") != 1
+    call: ow_sys_fail("Default no-prize not ignored")
+  if: christmas_announce_ignored(announcement_config,"FREE CustomiZer Lifetime License") != 0
+    call: ow_sys_fail("Real prize ignored")
+  if: christmas_announce_snowflake(announcement_db,"12/34") != 0
+    call: ow_sys_fail("Invalid channel accepted")
+  if: christmas_claim_record(announcement_db,"123","456","christmas-2026","2026-12-02","2026-12-02","Coins",0) != 1
+    call: ow_sys_fail("Announcement claim fixture")
+  if: christmas_claim_record(announcement_db,"123","456","christmas-2026","2026-12-02","2026-12-02","Coins",0) != 0
+    call: ow_sys_fail("Announcement duplicate fixture")
+  set queued: ow_sys_json_parse(christmas_announce_take(announcement_db,"123","christmas-2026"))
+  if: queued == native_null()
+    call: ow_sys_fail("Winner not queued")
+  set queued_key: system_json_string(queued,"key")
+  if: system_json_string(ow_sys_json_get(queued,"payload"),"reward") != "Coins"
+    call: ow_sys_fail("Wrong queued prize")
+  call: ow_sys_json_close(queued)
+  if: christmas_announce_take(announcement_db,"123","christmas-2026") != ""
+    call: ow_sys_fail("Duplicate announcement")
+  if: christmas_announce_mark(announcement_db,queued_key,"pending") != 1
+    call: ow_sys_fail("Rate limit requeue failed")
+  set retry: ow_sys_json_parse(christmas_announce_take(announcement_db,"123","christmas-2026"))
+  if: retry == native_null()
+    call: ow_sys_fail("Rate limit retry missing")
+  if: system_json_string(retry,"key") != queued_key
+    call: ow_sys_fail("Wrong retry entry")
+  call: ow_sys_json_close(retry)
+  call: christmas_announce_mark(announcement_db,queued_key,"sent")
+  if: christmas_announce_init(announcement_db,announcement_config) != 1
+    call: ow_sys_fail("Announcement restart setup failed")
+  if: christmas_announce_take(announcement_db,"123","christmas-2026") != ""
+    call: ow_sys_fail("Sent announcement replayed")
+  if: christmas_settle_record(announcement_db,"123","christmas-2026","2026-12-12","Guaranteed",1,"2026-12-13") != 1
+    call: ow_sys_fail("Announcement guaranteed draw fixture")
+  set guaranteed: ow_sys_json_parse(christmas_announce_take(announcement_db,"123","christmas-2026"))
+  if: guaranteed == native_null()
+    call: ow_sys_fail("Guaranteed prize not queued")
+  if: system_json_string(ow_sys_json_get(guaranteed,"payload"),"reward") != "Guaranteed"
+    call: ow_sys_fail("Wrong guaranteed announcement")
+  call: ow_sys_json_close(guaranteed)
+  set public_message: ow_sys_json_parse(christmas_announce_message("456","Guaranteed","2026-12-12",1))
+  if: public_message == native_null()
+    call: ow_sys_fail("Invalid public message")
+  if: system_json_string(public_message,"content") != "Congratulations <@456>!"
+    call: ow_sys_fail("Winner mention missing")
+  if: ow_sys_json_size(ow_sys_json_get(ow_sys_json_get(public_message,"allowed_mentions"),"parse")) != 0
+    call: ow_sys_fail("Unsafe public mention policy")
+  call: ow_sys_json_close(public_message)
+  call: ow_sys_yaml_close(announcement_config)
+  call: ow_sys_sqlite_close(announcement_db)
   print: "OWCHRISTMAS_NATIVE_SMOKE_PASS"

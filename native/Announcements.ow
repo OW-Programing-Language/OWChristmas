@@ -1,0 +1,220 @@
+import "Config.ow"
+import "@owcord/native/NativeInteractions.ow"
+
+fn christmas_announce_node(config ptr) -> int:
+  set calendar: ow_sys_yaml_get(config,ow_sys_yaml_root(config),"calendar")
+  if: calendar == 0
+    return: 0
+  set node: ow_sys_yaml_get(config,calendar,"announcements")
+  if: node == 0
+    return: 0
+  if: ow_sys_yaml_kind(config,node) != 3
+    return: 0-1
+  return: node
+
+fn christmas_announce_enabled(config ptr) -> int:
+  set node: christmas_announce_node(config)
+  if: node <= 0
+    return: node
+  set flag: christmas_get(config,node,"enabled")
+  if: flag == "true"
+    return: 1
+  if: flag == "false"
+    return: 0
+  return: 0-1
+
+fn christmas_announce_channel(config ptr) -> string:
+  if: christmas_announce_enabled(config) != 1
+    return: ""
+  return: christmas_get(config,christmas_announce_node(config),"channel-id")
+
+# Validate IDs without converting a 64-bit Discord snowflake to an OW integer.
+fn christmas_announce_snowflake(db ptr,id string) -> int:
+  set stmt: ow_sys_sqlite_prepare(db,"SELECT CASE WHEN length(?) BETWEEN 1 AND 20 AND ? NOT GLOB '*[^0-9]*' AND substr(?,1,1)<>'0' THEN 1 ELSE 0 END")
+  if: stmt == native_null()
+    return: 0
+  set bound: ow_sys_sqlite_bind_text(stmt,1,id)
+  set bound: bound+ow_sys_sqlite_bind_text(stmt,2,id)
+  set bound: bound+ow_sys_sqlite_bind_text(stmt,3,id)
+  set valid: 0
+  if: bound == 0
+    if: ow_sys_sqlite_step(stmt) == 100
+      set valid: ow_sys_sqlite_int(stmt,0)
+  call: ow_sys_sqlite_finalize(stmt)
+  return: valid
+
+fn christmas_announce_validate(config ptr,db ptr) -> int:
+  set enabled: christmas_announce_enabled(config)
+  if: enabled < 0
+    return: 0
+  if: enabled == 1
+    if: christmas_announce_snowflake(db,christmas_announce_channel(config)) != 1
+      return: 0
+  set node: christmas_announce_node(config)
+  if: node == 0
+    return: 1
+  set ignored: ow_sys_yaml_get(config,node,"ignored-rewards")
+  if: ignored == 0
+    return: 1
+  if: ow_sys_yaml_kind(config,ignored) != 2
+    return: 0
+  set i: 0
+  set item: ow_sys_yaml_at(config,ignored,i)
+  while: item != 0
+    if: i >= 100
+      return: 0
+    if: len(system_text(ow_sys_yaml_scalar(config,item))) < 1
+      return: 0
+    set i: i+1
+    set item: ow_sys_yaml_at(config,ignored,i)
+  return: 1
+
+fn christmas_announce_ignored(config ptr,reward string) -> int:
+  if: reward == "Merry Christmas from Oreo Studios! Try again tomorrow!"
+    return: 1
+  if: reward == "Santa says hello! No prize today. Try again tomorrow!"
+    return: 1
+  if: reward == "Christmas hugs from Oreo Studios! Better luck tomorrow!"
+    return: 1
+  if: reward == "Merry Christmas from Oreo Studios! Thanks for playing!"
+    return: 1
+  if: reward == "Santa sends his best wishes! Happy Christmas Eve!"
+    return: 1
+  if: reward == "No prize today, but plenty of Christmas cheer!"
+    return: 1
+  set node: christmas_announce_node(config)
+  if: node <= 0
+    return: 0
+  set ignored: ow_sys_yaml_get(config,node,"ignored-rewards")
+  set i: 0
+  set item: ow_sys_yaml_at(config,ignored,i)
+  while: item != 0
+    if: system_text(ow_sys_yaml_scalar(config,item)) == reward
+      return: 1
+    set i: i+1
+    set item: ow_sys_yaml_at(config,ignored,i)
+  return: 0
+
+fn christmas_announce_sql(db ptr,sql string) -> int:
+  set stmt: ow_sys_sqlite_prepare(db,sql)
+  if: stmt == native_null()
+    return: 0
+  set status: ow_sys_sqlite_step(stmt)
+  set finish: ow_sys_sqlite_finalize(stmt)
+  if: status == 101
+    if: finish == 0
+      return: 1
+  return: 0
+
+# A connection-local trigger captures only new, committed claims (including
+# guaranteed bonus draws) in the same SQLite transaction. No historic replay.
+fn christmas_announce_init(db ptr,config ptr) -> int:
+  if: christmas_announce_validate(config,db) != 1
+    return: 0
+  if: christmas_announce_sql(db,"DROP TRIGGER IF EXISTS temp.owchristmas_announce_new") != 1
+    return: 0
+  if: christmas_announce_enabled(config) != 1
+    return: 1
+  if: christmas_announce_sql(db,"CREATE TABLE IF NOT EXISTS owchristmas_announcements (record_key TEXT PRIMARY KEY,payload TEXT NOT NULL,state TEXT NOT NULL DEFAULT 'pending')") != 1
+    return: 0
+  return: christmas_announce_sql(db,"CREATE TEMP TRIGGER owchristmas_announce_new AFTER INSERT ON main.owcord_daily_records WHEN json_valid(NEW.payload) BEGIN INSERT INTO owchristmas_announcements(record_key,payload) VALUES(NEW.record_key,NEW.payload) ON CONFLICT(record_key) DO NOTHING; END")
+
+# Reserve a pending message before sending. If the process crashes after
+# reserving or the HTTP result is ambiguous, do not resend automatically:
+# at-most-once delivery avoids duplicate public announcements.
+fn christmas_announce_take(db ptr,guild string,campaign string) -> string:
+  set stmt: ow_sys_sqlite_prepare(db,"UPDATE owchristmas_announcements SET state='attempted' WHERE record_key=(SELECT record_key FROM owchristmas_announcements WHERE state='pending' AND record_key LIKE lower(hex(?)) || '%' ORDER BY rowid LIMIT 1) AND state='pending' RETURNING json_object('key',record_key,'payload',json(payload))")
+  if: stmt == native_null()
+    return: ""
+  if: ow_sys_sqlite_bind_text(stmt,1,"claims/"+guild+"/"+campaign+"/") != 0
+    call: ow_sys_sqlite_finalize(stmt)
+    return: ""
+  set status: ow_sys_sqlite_step(stmt)
+  set entry: ""
+  if: status == 100
+    set entry: system_text(ow_sys_sqlite_text(stmt,0))
+    set status: ow_sys_sqlite_step(stmt)
+  set finish: ow_sys_sqlite_finalize(stmt)
+  if: status == 101
+    if: finish == 0
+      return: entry
+  return: ""
+
+fn christmas_announce_mark(db ptr,key string,state string) -> int:
+  set stmt: ow_sys_sqlite_prepare(db,"UPDATE owchristmas_announcements SET state=? WHERE record_key=? AND state='attempted'")
+  if: stmt == native_null()
+    return: 0
+  set bound: ow_sys_sqlite_bind_text(stmt,1,state)
+  set bound: bound+ow_sys_sqlite_bind_text(stmt,2,key)
+  if: bound != 0
+    call: ow_sys_sqlite_finalize(stmt)
+    return: 0
+  set status: ow_sys_sqlite_step(stmt)
+  set finish: ow_sys_sqlite_finalize(stmt)
+  if: status == 101
+    if: finish == 0
+      return: 1
+  return: 0
+
+fn christmas_announce_message(user string,reward string,day string,bonus int) -> string:
+  set title: "Santa Oreo — We have a winner!"
+  if: bonus == 1
+    set title: "Santa Oreo — Guaranteed prize winner!"
+  set content: "Congratulations <@"+user+">!"
+  set description: "You won: **"+reward+"**\nCalendar door: "+day+"\nTry your luck with /christmas calendar!"
+  return: "{\"content\":"+system_json_quote(content)+",\"allowed_mentions\":{\"parse\":[],\"users\":["+system_json_quote(user)+"]},\"embeds\":[{\"title\":"+system_json_quote(title)+",\"description\":"+system_json_quote(description)+",\"color\":2263842}]}"
+
+# Confirm the destination belongs to the configured guild before sending.
+fn christmas_announce_channel_ok(token string,channel string,guild string) -> int:
+  set response: native_rest_request("GET","channels/"+channel,token,"")
+  if: response == native_null()
+    return: 0
+  set valid: 0
+  if: native_rest_status(response) == 200
+    set data: ow_sys_json_parse(native_rest_body(response))
+    if: data != native_null()
+      if: system_json_string(data,"guild_id") == guild
+        set valid: 1
+      call: ow_sys_json_close(data)
+  call: native_rest_close(response)
+  return: valid
+
+# Return 429 only when Discord definitively rejected a rate-limited message;
+# retry that item later. Other failures remain recorded for operator review.
+fn christmas_announce_deliver(db ptr,config ptr,token string,channel string,guild string,campaign string) -> int:
+  set entry: christmas_announce_take(db,guild,campaign)
+  if: entry == ""
+    return: 0
+  set data: ow_sys_json_parse(entry)
+  if: data == native_null()
+    return: 0-1
+  set key: system_json_string(data,"key")
+  set payload: ow_sys_json_get(data,"payload")
+  set user: system_json_string(payload,"user_id")
+  set reward: system_json_string(payload,"reward")
+  set day: system_json_string(payload,"date")
+  set bonus: system_json_int(payload,"bonus")
+  call: ow_sys_json_close(data)
+  if: christmas_announce_ignored(config,reward) == 1
+    call: christmas_announce_mark(db,key,"suppressed")
+    return: 0
+  if: christmas_announce_snowflake(db,user) != 1
+    call: christmas_announce_mark(db,key,"failed")
+    return: 0-1
+  set response: native_rest_request("POST","channels/"+channel+"/messages",token,christmas_announce_message(user,reward,day,bonus))
+  if: response == native_null()
+    print: "Winner announcement delivery uncertain; not resent automatically"
+    return: 0-1
+  set status: native_rest_status(response)
+  call: native_rest_close(response)
+  if: status >= 200
+    if: status < 300
+      call: christmas_announce_mark(db,key,"sent")
+      return: status
+  if: status == 429
+    call: christmas_announce_mark(db,key,"pending")
+    return: 429
+  call: christmas_announce_mark(db,key,"failed")
+  print: "Winner announcement rejected by Discord"
+  print: status
+  return: status
