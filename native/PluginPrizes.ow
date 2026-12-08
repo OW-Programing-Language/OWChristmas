@@ -1,0 +1,20 @@
+# Only the seven named premium licenses are one-per-user per campaign.
+fn christmas_plugin_once(reward string) -> int:
+  if: reward == "FREE ModeledNPCs License"
+    return: 1
+  if: reward == "FREE UltimateChristmas License"
+    return: 1
+  if: reward == "FREE Trick or Treat License"
+    return: 1
+  if: reward == "FREE ExtraTools License"
+    return: 1
+  if: reward == "FREE ModernJobs License"
+    return: 1
+  if: reward == "FREE ModernFactions License"
+    return: 1
+  if: reward == "FREE CustomiZer Lifetime License"
+    return: 1
+  return: 0
+
+fn christmas_duplicate_greeting() -> string:
+  return: "Merry Christmas from Oreo Studios! You already won this plugin."

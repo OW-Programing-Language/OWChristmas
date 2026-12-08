@@ -263,4 +263,46 @@ main:
   call: ow_sys_json_close(public_message)
   call: ow_sys_yaml_close(announcement_config)
   call: ow_sys_sqlite_close(announcement_db)
+  set duplicate_db: compatible_rewards_open(":memory:")
+  set duplicate_config: ow_sys_yaml_parse("calendar:\n  announcements:\n    enabled: true\n    channel-id: \"123456789012345678\"\n")
+  if: christmas_announce_init(duplicate_db,duplicate_config) != 1
+    call: ow_sys_fail("Duplicate license announcement setup failed")
+  set duplicate_plugin: "FREE ModernJobs License"
+  if: compatible_reward_claim(duplicate_db,"123","456","christmas-2026","2026-12-01",duplicate_plugin) != 1
+    call: ow_sys_fail("Legacy plugin fixture")
+  if: christmas_claim_record(duplicate_db,"123","456","christmas-2026","2026-12-02","2026-12-08",duplicate_plugin,0) != 1
+    call: ow_sys_fail("Duplicate plugin door not consumed")
+  if: compatible_reward_lookup(duplicate_db,"123","456","christmas-2026","2026-12-02") != christmas_duplicate_greeting()
+    call: ow_sys_fail("Duplicate plugin not replaced with greeting")
+  if: christmas_claim_record(duplicate_db,"123","456","christmas-2026","2026-12-02","2026-12-08",duplicate_plugin,0) != 0
+    call: ow_sys_fail("Duplicate greeting door reopened")
+  if: christmas_announce_ignored(duplicate_config,christmas_duplicate_greeting()) != 1
+    call: ow_sys_fail("Duplicate greeting announced publicly")
+  set unique_plugin: "FREE CustomiZer Lifetime License"
+  if: christmas_claim_record(duplicate_db,"123","456","christmas-2026","2026-12-03","2026-12-08",unique_plugin,2) != 1
+    call: ow_sys_fail("First limited plugin claim failed")
+  if: christmas_claim_record(duplicate_db,"123","456","christmas-2026","2026-12-04","2026-12-08",unique_plugin,2) != 1
+    call: ow_sys_fail("Limited duplicate greeting claim failed")
+  if: compatible_reward_lookup(duplicate_db,"123","456","christmas-2026","2026-12-04") != christmas_duplicate_greeting()
+    call: ow_sys_fail("Limited duplicate not replaced")
+  if: christmas_claim_record_mode(duplicate_db,"123","456","christmas-2026","2026-12-05","2026-12-31",unique_plugin,2,1) != 2
+    call: ow_sys_fail("Deadline priority offered to existing winner")
+  if: compatible_reward_lookup(duplicate_db,"123","456","christmas-2026","2026-12-05") != ""
+    call: ow_sys_fail("Skipped priority consumed door")
+  if: christmas_settle_record(duplicate_db,"123","christmas-2026","2026-12-31",unique_plugin,2,"2027-01-01") != 0
+    call: ow_sys_fail("Guaranteed duplicate license awarded")
+  if: christmas_claim_record(duplicate_db,"123","789","christmas-2026","2026-12-06","2026-12-08","$1 PayPal",0) != 1
+    call: ow_sys_fail("First PayPal claim failed")
+  if: christmas_claim_record(duplicate_db,"123","789","christmas-2026","2026-12-07","2026-12-08","$1 PayPal",0) != 1
+    call: ow_sys_fail("Repeatable PayPal claim failed")
+  if: compatible_reward_lookup(duplicate_db,"123","789","christmas-2026","2026-12-07") != "$1 PayPal"
+    call: ow_sys_fail("PayPal duplicate incorrectly suppressed")
+  if: christmas_settle_record(duplicate_db,"123","christmas-2026","2026-12-31",unique_plugin,2,"2027-01-01") != 1
+    call: ow_sys_fail("Remaining limited license not awarded to distinct winner")
+  if: compatible_reward_bonus_inventory(duplicate_db,"123","789","christmas-2026") != "\n2026-12-31 — FREE CustomiZer Lifetime License (guaranteed draw)"
+    call: ow_sys_fail("Guaranteed distinct winner missing")
+  if: christmas_settle_record(duplicate_db,"123","christmas-2026","2026-12-31",unique_plugin,2,"2027-01-01") != 0
+    call: ow_sys_fail("Guaranteed stock exceeded")
+  call: ow_sys_yaml_close(duplicate_config)
+  call: ow_sys_sqlite_close(duplicate_db)
   print: "OWCHRISTMAS_NATIVE_SMOKE_PASS"
