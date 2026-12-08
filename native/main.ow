@@ -148,6 +148,12 @@ fn christmas_run(doc ptr,db ptr,config ptr) -> int:
     print: "Discord command registration rejected"
     print: registered
     return: 1
+  set registered: native_rest_command(token,app,guild,christmas_showrewards_schema())
+  if: registered < 200
+    print: "Showrewards command registration failed"
+  else if: registered >= 300
+    print: "Showrewards command registration rejected"
+    print: registered
   set session: array(1,"")
   set state: native_gateway_state()
   set attempts: 0
