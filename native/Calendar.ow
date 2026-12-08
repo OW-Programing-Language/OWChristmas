@@ -8,21 +8,48 @@ fn christmas_campaign(doc ptr) -> string:
 fn christmas_button(id string,label string,style int) -> string:
   return: "{\"type\":2,\"style\":" + christmas_number(style) + ",\"custom_id\":" + system_json_quote(id) + ",\"label\":" + system_json_quote(label) + "}"
 
-fn christmas_calendar(doc ptr,db ptr,guild string,user string) -> string:
+fn christmas_calendar_page(doc ptr,db ptr,guild string,user string,page int) -> string:
   set today: christmas_today(doc)
   set year: christmas_year(doc)
   set campaign: christmas_campaign(doc)
   set components: "["
   set day: 1
-  while: day <= 24
-    if: day != 1
+  set last: 25
+  set first: 1
+  if: page == 2
+    if: christmas_end_day(doc) == 31
+      set first: 25
+      set day: 25
+      set last: 33
+  while: day <= last
+    if: day != first
       set components: components + ","
     set components: components + "{\"type\":1,\"components\":["
     set col: 0
-    while: col < 5
+    set width: 5
+    if: last-day+1 < width
+      set width: last-day+1
+    while: col < width
       if: col != 0
         set components: components + ","
       if: day == 25
+        if: first == 25
+          set style: 2
+          set label: "Locked 25"
+          if: day == today
+            set style: 1
+            set label: "Gift 25"
+          if: compatible_reward_lookup(db,guild,user,campaign,christmas_date(year,day)) != ""
+            set style: 3
+            set label: "Claimed 25"
+          set components: components + christmas_button(campaign+"-day-25",label,style)
+        else if: christmas_end_day(doc) == 31
+          set components: components + christmas_button(campaign+"-page-2","Days 25-31",2)
+        else:
+          set components: components + christmas_button(campaign+"-inventory","Inventory",2)
+      else if: day == 32
+        set components: components + christmas_button(campaign+"-page-1","Days 1-24",2)
+      else if: day == 33
         set components: components + christmas_button(campaign+"-inventory","Inventory",2)
       else:
         set style: 2
@@ -39,17 +66,23 @@ fn christmas_calendar(doc ptr,db ptr,guild string,user string) -> string:
     set components: components + "]}"
   return: "{\"flags\":64,\"embeds\":[{\"title\":\"Christmas Calendar " + christmas_number(year) + "\",\"description\":\"Open today's gift! One reward per day.\",\"color\":2263842}],\"components\":" + components + "]}"
 
+fn christmas_calendar(doc ptr,db ptr,guild string,user string) -> string:
+  if: christmas_today(doc) > 24
+    return: christmas_calendar_page(doc,db,guild,user,2)
+  return: christmas_calendar_page(doc,db,guild,user,1)
+
 fn christmas_inventory(doc ptr,db ptr,guild string,user string) -> string:
   set year: christmas_year(doc)
   set campaign: christmas_campaign(doc)
   set body: "Christmas inventory"
   set day: 1
-  while: day <= 24
+  while: day <= christmas_end_day(doc)
     set date: christmas_date(year,day)
     set reward: compatible_reward_lookup(db,guild,user,campaign,date)
     if: reward != ""
       set body: body + "\n" + date + " — " + reward
     set day: day+1
+  set body: body + compatible_reward_bonus_inventory(db,guild,user,campaign)
   return: native_private_text(body)
 
 fn christmas_claim(doc ptr,db ptr,guild string,user string,custom string) -> string:
@@ -65,8 +98,24 @@ fn christmas_claim(doc ptr,db ptr,guild string,user string,custom string) -> str
     return: native_private_text("Already collected: " + existing)
   set excluded: array(100,"")
   set count: 0
-  set total: christmas_available_weight(doc,today,excluded)
   set result: 2
+  set stock: ow_sys_yaml_get(doc,ow_sys_yaml_root(doc),"stock")
+  set i: 0
+  set node: ow_sys_yaml_at(doc,stock,i)
+  while: node != 0
+    set prize: christmas_get(doc,node,"name")
+    if: christmas_get(doc,node,"guaranteed") == "true"
+      if: christmas_deadline(doc,prize) == today
+        if: christmas_today(doc) != today
+          return: native_private_text("The date changed. Reopen the calendar.")
+        set result: compatible_reward_claim_limited(db,guild,user,campaign,date,prize,christmas_stock(doc,prize))
+    set i: i+1
+    set node: ow_sys_yaml_at(doc,stock,i)
+    if: result != 2
+      set node: 0
+  set total: christmas_available_weight(doc,today,excluded)
+  if: result != 2
+    set total: 0
   while: total > 0
     set reward: christmas_choose_available(doc,today,excluded,ow_sys_secure_rand(total))
     if: reward == ""
@@ -88,6 +137,38 @@ fn christmas_claim(doc ptr,db ptr,guild string,user string,custom string) -> str
   if: result == 0
     return: native_private_text("Already collected: " + stored)
   return: native_private_text("You won: " + stored + "! Saved in /christmas inventory.")
+
+# At local midnight following each deadline, award any leftover units.
+# One bounded batch per poll keeps the Gateway loop responsive.
+fn christmas_settle_on(doc ptr,db ptr,guild string,asof string) -> int:
+  set stock: ow_sys_yaml_get(doc,ow_sys_yaml_root(doc),"stock")
+  set i: 0
+  set awarded: 0
+  set node: ow_sys_yaml_at(doc,stock,i)
+  while: node != 0
+    if: christmas_get(doc,node,"guaranteed") == "true"
+      set prize: christmas_get(doc,node,"name")
+      set deadline: christmas_date(christmas_year(doc),christmas_deadline(doc,prize))
+      set limit: christmas_stock(doc,prize)
+      set attempt: 0
+      while: attempt < 50
+        set outcome: compatible_reward_settle(db,guild,christmas_campaign(doc),deadline,prize,limit,asof)
+        if: outcome == 1
+          set awarded: awarded+1
+          set attempt: attempt+1
+        else:
+          if: outcome < 0
+            print: "Guaranteed reward settlement failed; will retry"
+          set attempt: 50
+    set i: i+1
+    set node: ow_sys_yaml_at(doc,stock,i)
+  return: awarded
+
+fn christmas_settle_due(doc ptr,db ptr,guild string) -> int:
+  set asof: system_owned_text(ow_sys_calendar_date(christmas_zone(doc)))
+  if: asof == ""
+    return: 0
+  return: christmas_settle_on(doc,db,guild,asof)
 
 fn christmas_command_schema() -> string:
   return: "{\"name\":\"christmas\",\"description\":\"Christmas Advent event\",\"type\":1,\"options\":[{\"type\":1,\"name\":\"calendar\",\"description\":\"Open your Christmas calendar\"},{\"type\":1,\"name\":\"inventory\",\"description\":\"See your collected gifts\"}]}"
@@ -124,7 +205,12 @@ fn christmas_response(doc ptr,db ptr,guild string,event ptr,config ptr) -> strin
     else:
       if: christmas_access_allowed(config,event) != 1
         return: native_private_text(christmas_access_denied(config))
-      set response: christmas_claim(doc,db,guild,user,custom)
+      if: custom == christmas_campaign(doc)+"-page-1"
+        set response: christmas_calendar_page(doc,db,guild,user,1)
+      else if: custom == christmas_campaign(doc)+"-page-2"
+        set response: christmas_calendar_page(doc,db,guild,user,2)
+      else:
+        set response: christmas_claim(doc,db,guild,user,custom)
   return: response
 
 fn christmas_handle(doc ptr,db ptr,guild string,event ptr,config ptr) -> int:

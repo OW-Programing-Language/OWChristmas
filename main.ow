@@ -22,41 +22,65 @@ fn day_button(ui, config, calendar, history, day):
   set i: 0
   while: i < len(history)
     if: history[i].date == date
-      return: ui.button(id, "✓ " + str(day), 3)
+      if: map_get(history[i], "bonus", false) == false
+        return: ui.button(id, "✓ " + str(day), 3)
     set i: i + 1
   if: calendar.date == date
     return: ui.button(id, "🎁 " + str(day), 1)
   return: ui.button(id, "🔒 " + str(day), 2)
 
-fn calendar_payload(ui, config, calendar, history):
-  set description: "Open today's gift! One reward per day.\n🎁 Available  •  ✓ Collected  •  🔒 Unavailable\nCollected: " + str(len(history)) + "/24"
+fn calendar_payload(ui, config, calendar, history, page):
+  set collected: 0
+  set i: 0
+  while: i < len(history)
+    if: map_get(history[i], "bonus", false) == false
+      set collected: collected + 1
+    set i: i + 1
+  set description: "Open today's gift! One reward per day.\n🎁 Available  •  ✓ Collected  •  🔒 Unavailable\nCollected: " + str(collected) + "/" + str(config.end_day)
   set embed: ui.embed("🎄 Christmas Calendar " + str(config.year), description, 2263842)
+  if: page == 2
+    set late1: ui.row([day_button(ui, config, calendar, history, 25), day_button(ui, config, calendar, history, 26), day_button(ui, config, calendar, history, 27), day_button(ui, config, calendar, history, 28), day_button(ui, config, calendar, history, 29)])
+    set late2: ui.row([day_button(ui, config, calendar, history, 30), day_button(ui, config, calendar, history, 31), ui.button(config.campaign + "-page-1", "Days 1–24", 2), ui.button(config.campaign + "-inventory", "Inventory", 2)])
+    return: ui.message("", [embed], [late1, late2])
+  set nav: ui.button(config.campaign + "-inventory", "Inventory", 2)
+  if: config.end_day == 31
+    set nav: ui.button(config.campaign + "-page-2", "Days 25–31", 2)
   set row1: ui.row([day_button(ui, config, calendar, history, 1), day_button(ui, config, calendar, history, 2), day_button(ui, config, calendar, history, 3), day_button(ui, config, calendar, history, 4), day_button(ui, config, calendar, history, 5)])
   set row2: ui.row([day_button(ui, config, calendar, history, 6), day_button(ui, config, calendar, history, 7), day_button(ui, config, calendar, history, 8), day_button(ui, config, calendar, history, 9), day_button(ui, config, calendar, history, 10)])
   set row3: ui.row([day_button(ui, config, calendar, history, 11), day_button(ui, config, calendar, history, 12), day_button(ui, config, calendar, history, 13), day_button(ui, config, calendar, history, 14), day_button(ui, config, calendar, history, 15)])
   set row4: ui.row([day_button(ui, config, calendar, history, 16), day_button(ui, config, calendar, history, 17), day_button(ui, config, calendar, history, 18), day_button(ui, config, calendar, history, 19), day_button(ui, config, calendar, history, 20)])
-  set row5: ui.row([day_button(ui, config, calendar, history, 21), day_button(ui, config, calendar, history, 22), day_button(ui, config, calendar, history, 23), day_button(ui, config, calendar, history, 24), ui.button(config.campaign + "-inventory", "Inventory", 2)])
+  set row5: ui.row([day_button(ui, config, calendar, history, 21), day_button(ui, config, calendar, history, 22), day_button(ui, config, calendar, history, 23), day_button(ui, config, calendar, history, 24), nav])
   return: ui.message("", [embed], [row1, row2, row3, row4, row5])
 
 fn show_inventory(bot, daily, event, config):
   call: bot.defer(event, 1)
   set records: daily.history(event.guild_id, event.user_id, config.campaign, config.start_date, config.end_date)
-  set content: "🎒 Christmas inventory — " + str(len(records)) + "/24 gifts\n"
+  set content: "🎒 Christmas inventory — " + str(len(records)) + " rewards (including guaranteed draws)\n"
   if: len(records) == 0
     set content: content + "No gifts yet. Open today's calendar door!"
   set i: 0
   while: i < len(records)
     set content: content + "\n" + records[i].date + " — " + records[i].reward
+    if: map_get(records[i], "bonus", false) == true
+      set content: content + " (guaranteed draw)"
     set i: i + 1
   call: bot.edit_original(event, content)
 
-fn show_calendar(bot, daily, ui, event, config, access):
+fn show_calendar(bot, daily, ui, event, config, access, page):
   if: calendar_access_allowed(access, event) != 1
     call: bot.reply_private(event, access.denied)
     return: 0
   set calendar: daily.calendar(config.zone)
   set history: daily.history(event.guild_id, event.user_id, config.campaign, config.start_date, config.end_date)
-  call: bot.reply_rich_private(event, calendar_payload(ui, config, calendar, history))
+  if: page == 0
+    set page: 1
+    if: config.end_day == 31
+      if: calendar.month == 12
+        if: calendar.day > 24
+          set page: 2
+  if: config.end_day == 24
+    set page: 1
+  call: bot.reply_rich_private(event, calendar_payload(ui, config, calendar, history, page))
 
 fn claim_door(bot, daily, event, config, access):
   if: calendar_access_allowed(access, event) != 1
@@ -70,7 +94,7 @@ fn claim_door(bot, daily, event, config, access):
   if: now.month != 12
     call: bot.edit_original(event, "The Christmas calendar is closed.")
     return: 0
-  if: now.day > 24
+  if: now.day > config.end_day
     call: bot.edit_original(event, "The Christmas calendar is closed.")
     return: 0
   set today_id: config.campaign + "-day-" + str(now.day)
@@ -82,9 +106,23 @@ fn claim_door(bot, daily, event, config, access):
     call: bot.edit_original(event, "Already collected: " + existing.reward)
     return: 0
   set pool: map_get(config.days, str(now.day), config.defaults)
-  set excluded: {}
-  set total: available_weight(pool, excluded)
+  set excluded: expired_rewards(config, now.day)
   set result: {status: "exhausted"}
+  # On the deadline, reserve any remaining guaranteed prize before random draws.
+  set i: 0
+  set guaranteed_names: map_keys(config.guaranteed)
+  while: i < len(guaranteed_names)
+    set reward: guaranteed_names[i]
+    if: map_get(config.deadlines, reward, 0) == now.day
+      set result: daily.claim_limited(event.guild_id, event.user_id, config.campaign, config.zone, now.date, now.date, reward, map_get(config.stock, reward, 0))
+      if: result.status != "exhausted"
+        set i: len(guaranteed_names)
+      else:
+        call: map_set(excluded, reward, 1)
+    set i: i + 1
+  set total: available_weight(pool, excluded)
+  if: result.status != "exhausted"
+    set total: 0
   while: total > 0
     set reward: choose_available_reward(pool, excluded, secure_rand(total))
     # Restrict to the clicked date; count and insert atomically in SQLite.
@@ -103,6 +141,26 @@ fn claim_door(bot, daily, event, config, access):
     call: bot.edit_original(event, "All gifts in this pool are out of stock. Your door remains unclaimed.")
   else:
     call: bot.edit_original(event, "The date changed. Reopen the calendar.")
+  return: 1
+
+# Poll even with no incoming interactions. Reopening the bot after a missed
+# deadline catches up from the existing database, without resetting stock.
+fn settle_due_rewards(daily, config, guild):
+  set names: map_keys(config.guaranteed)
+  set i: 0
+  while: i < len(names)
+    set name: names[i]
+    set deadline: day_date(config, map_get(config.deadlines, name, 0))
+    set limit: map_get(config.stock, name, 0)
+    set attempt: 0
+    while: attempt < 50
+      set outcome: daily.settle_limited(guild, config.campaign, config.zone, deadline, name, limit)
+      if: outcome.status == "awarded"
+        print: "Guaranteed Christmas reward assigned: " + name
+        set attempt: attempt + 1
+      else:
+        set attempt: 50
+    set i: i + 1
   return: 1
 
 main:
@@ -128,18 +186,28 @@ main:
   call: assert(bot.subcommand_handler("christmas", "inventory", "inventory") == 1)
   call: assert(bot.sync_dev_commands() == 1, "Christmas bot: register")
   print: "CHRISTMAS_BOT_READY"
+  call: settle_due_rewards(daily, config, guild)
+  set ticks: 0
   while: 1 == 1
+    set ticks: ticks + 1
+    if: ticks >= 240
+      call: settle_due_rewards(daily, config, guild)
+      set ticks: 0
     set event: bot.next(250)
     if: event.kind == "error"
       throw: "Christmas bot: Gateway error"
     else if: event.guild_id == guild
       if: event.kind == "command"
         if: event.handler == "calendar"
-          call: show_calendar(bot, daily, ui, event, config, access)
+          call: show_calendar(bot, daily, ui, event, config, access, 0)
         else if: event.handler == "inventory"
           call: show_inventory(bot, daily, event, config)
       else if: event.kind == "component"
         if: event.custom_id == config.campaign + "-inventory"
           call: show_inventory(bot, daily, event, config)
+        else if: event.custom_id == config.campaign + "-page-1"
+          call: show_calendar(bot, daily, ui, event, config, access, 1)
+        else if: event.custom_id == config.campaign + "-page-2"
+          call: show_calendar(bot, daily, ui, event, config, access, 2)
         else if: index_of(event.custom_id, config.campaign + "-day-") == 0
           call: claim_door(bot, daily, event, config, access)
