@@ -59,8 +59,8 @@ jobs:
           sudo sh -c "printf '\\n# preserve-config\\n' >> '$testdir/config.yml'; printf '\\n# preserve-rewards\\n' >> '$testdir/rewards.yml'"
           sudo python3 -c "import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.execute('INSERT INTO owcord_daily_records VALUES (?,?)', ('sentinel','preserve')); c.commit()" "$testdir/.owcord-data/christmas.db"
           run_bot
-          grep -q preserve-config "$testdir/config.yml"
-          grep -q preserve-rewards "$testdir/rewards.yml"
+          sudo grep -q preserve-config "$testdir/config.yml"
+          sudo grep -q preserve-rewards "$testdir/rewards.yml"
           sudo python3 -c "import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); assert c.execute('SELECT payload FROM owcord_daily_records WHERE record_key=?', ('sentinel',)).fetchone()==('preserve',)" "$testdir/.owcord-data/christmas.db"
           # Exercise the actual campaign schema on a second disposable installation.
           sudo cp examples/oreostudios-2026-rewards.yml "$testdir/rewards.yml"
