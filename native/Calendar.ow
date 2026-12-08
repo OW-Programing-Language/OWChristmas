@@ -139,7 +139,7 @@ fn christmas_claim(doc ptr,db ptr,guild string,user string,custom string,catchup
         if: christmas_deadline(doc,prize) == today
           if: christmas_today(doc) != today
             return: native_private_text("The date changed. Reopen the calendar.")
-          set result: christmas_claim_record(db,guild,user,campaign,date,participated_on,prize,christmas_stock(doc,prize))
+          set result: christmas_claim_record_mode(db,guild,user,campaign,date,participated_on,prize,christmas_stock(doc,prize),1)
       set i: i+1
       set node: ow_sys_yaml_at(doc,stock,i)
       if: result != 2
@@ -167,6 +167,8 @@ fn christmas_claim(doc ptr,db ptr,guild string,user string,custom string,catchup
   set stored: compatible_reward_lookup(db,guild,user,campaign,date)
   if: result == 0
     return: native_private_text("Already collected: " + stored)
+  if: stored == christmas_duplicate_greeting()
+    return: native_private_text("🎄 " + stored)
   return: native_private_text("You won: " + stored + "! Saved in /christmas inventory.")
 
 # At local midnight following each deadline, award any leftover units.

@@ -1,4 +1,5 @@
 import "Config.ow"
+import "PluginPrizes.ow"
 import "@owcord/native/NativeInteractions.ow"
 
 fn christmas_announce_node(config ptr) -> int:
@@ -70,6 +71,8 @@ fn christmas_announce_validate(config ptr,db ptr) -> int:
   return: 1
 
 fn christmas_announce_ignored(config ptr,reward string) -> int:
+  if: reward == christmas_duplicate_greeting()
+    return: 1
   if: reward == "Merry Christmas from Oreo Studios! Try again tomorrow!"
     return: 1
   if: reward == "Santa says hello! No prize today. Try again tomorrow!"
