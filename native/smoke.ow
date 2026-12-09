@@ -305,4 +305,63 @@ main:
     call: ow_sys_fail("Guaranteed stock exceeded")
   call: ow_sys_yaml_close(duplicate_config)
   call: ow_sys_sqlite_close(duplicate_db)
+  set inspect_db: compatible_rewards_open(":memory:")
+  set inspect_doc: ow_sys_yaml_parse("year: 2026\ntimezone: Europe/Paris\ndefault-rewards:\n  - name: Coins\n    chance: 100\n")
+  set inspect_config: ow_sys_yaml_parse("calendar:\n  access:\n    enabled: false\n")
+  if: compatible_reward_claim(inspect_db,"123","456","christmas-2026","2026-12-01","FREE ModernJobs License") != 1
+    call: ow_sys_fail("Showrewards historical claim fixture failed")
+  if: christmas_claim_record(inspect_db,"123","456","christmas-2026","2026-12-02","2026-12-08","$1 PayPal",0) != 1
+    call: ow_sys_fail("Showrewards catch-up fixture failed")
+  if: christmas_claim_record(inspect_db,"123","789","christmas-2026","2026-12-01","2026-12-01","Other member prize",0) != 1
+    call: ow_sys_fail("Showrewards isolation fixture failed")
+  if: christmas_settle_record(inspect_db,"123","christmas-2026","2026-12-12","Guaranteed",2,"2026-12-13") != 1
+    call: ow_sys_fail("Showrewards bonus fixture failed")
+  if: christmas_settle_record(inspect_db,"123","christmas-2026","2026-12-12","Guaranteed",2,"2026-12-13") != 1
+    call: ow_sys_fail("Showrewards second bonus fixture failed")
+  set admin_event: ow_sys_json_parse("{\"id\":\"1\",\"token\":\"fixture\",\"guild_id\":\"123\",\"type\":2,\"member\":{\"user\":{\"id\":\"999\"},\"permissions\":\"18446744073709551615\"},\"data\":{\"name\":\"showrewards\",\"options\":[{\"name\":\"user\",\"type\":6,\"value\":\"456\"}]}}")
+  set regular_event: ow_sys_json_parse("{\"id\":\"2\",\"token\":\"fixture\",\"guild_id\":\"123\",\"type\":2,\"member\":{\"user\":{\"id\":\"999\"},\"permissions\":\"32\"},\"data\":{\"name\":\"showrewards\",\"options\":[{\"name\":\"user\",\"type\":6,\"value\":\"456\"}]}}")
+  set malformed_event: ow_sys_json_parse("{\"member\":{\"permissions\":\"abc8\"}}")
+  if: christmas_inventory_admin(inspect_db,malformed_event) != 0
+    call: ow_sys_fail("Malformed permission accepted")
+  call: ow_sys_json_close(malformed_event)
+  if: christmas_inventory_admin(inspect_db,regular_event) != 0
+    call: ow_sys_fail("Non-admin allowed")
+  if: christmas_inventory_admin(inspect_db,admin_event) != 1
+    call: ow_sys_fail("Administrator denied")
+  set denied_view: ow_sys_json_parse(christmas_response(inspect_doc,inspect_db,"123",regular_event,inspect_config))
+  if: system_json_string(denied_view,"content") != "Only server administrators can inspect another member's rewards."
+    call: ow_sys_fail("Showrewards unauthorized response")
+  call: ow_sys_json_close(denied_view)
+  set inspected: ow_sys_json_parse(christmas_response(inspect_doc,inspect_db,"123",admin_event,inspect_config))
+  if: system_json_int(inspected,"flags") != 64
+    call: ow_sys_fail("Showrewards not private")
+  set expected: "Christmas inventory for <@456> — 3 records\nPage 1/1\n2026-12-01 — FREE ModernJobs License\n2026-12-02 — $1 PayPal\n2026-12-12 — Guaranteed (guaranteed draw)"
+  if: system_json_string(ow_sys_json_at(ow_sys_json_get(inspected,"embeds"),0),"description") != expected
+    call: ow_sys_fail("Showrewards contents mismatch")
+  call: ow_sys_json_close(inspected)
+  if: compatible_reward_lookup(inspect_db,"123","456","christmas-2026","2026-12-01") != "FREE ModernJobs License"
+    call: ow_sys_fail("Existing inventory changed")
+  if: compatible_reward_lookup(inspect_db,"123","789","christmas-2026","2026-12-01") != "Other member prize"
+    call: ow_sys_fail("Other member inventory changed")
+  set page_day: 3
+  while: page_day <= 18
+    set fixture_date: christmas_date(2026,page_day)
+    if: christmas_claim_record(inspect_db,"123","456","christmas-2026",fixture_date,fixture_date,"Coins",0) != 1
+      call: ow_sys_fail("Pagination fixture failed")
+    set page_day: page_day+1
+  set inspect_second_page: ow_sys_json_parse(christmas_showrewards_page(inspect_doc,inspect_db,"123","456",2))
+  if: system_json_int(inspect_second_page,"flags") != 64
+    call: ow_sys_fail("Second page not private")
+  if: ow_sys_json_size(ow_sys_json_get(inspect_second_page,"embeds")) != 1
+    call: ow_sys_fail("Second page missing")
+  call: ow_sys_json_close(inspect_second_page)
+  set missing_page: ow_sys_json_parse(christmas_showrewards_page(inspect_doc,inspect_db,"123","456",3))
+  if: system_json_string(missing_page,"content") != "No records on this page. Try an earlier page."
+    call: ow_sys_fail("Out-of-range page not handled")
+  call: ow_sys_json_close(missing_page)
+  call: ow_sys_json_close(admin_event)
+  call: ow_sys_json_close(regular_event)
+  call: ow_sys_yaml_close(inspect_doc)
+  call: ow_sys_yaml_close(inspect_config)
+  call: ow_sys_sqlite_close(inspect_db)
   print: "OWCHRISTMAS_NATIVE_SMOKE_PASS"

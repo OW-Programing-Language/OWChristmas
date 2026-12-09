@@ -1,4 +1,5 @@
 import "Access.ow"
+import "AdminInventory.ow"
 import "CatchupStorage.ow"
 import "@owcord/native/NativeInteractions.ow"
 
@@ -222,6 +223,8 @@ fn christmas_response(doc ptr,db ptr,guild string,event ptr,config ptr) -> strin
   set data: ow_sys_json_get(event,"data")
   set response: ""
   if: kind == 2
+    if: system_json_string(data,"name") == "showrewards"
+      return: christmas_showrewards(doc,db,guild,event)
     if: system_json_string(data,"name") != "christmas"
       return: ""
     set sub: system_json_string(ow_sys_json_at(ow_sys_json_get(data,"options"),0),"name")

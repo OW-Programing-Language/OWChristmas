@@ -1,0 +1,86 @@
+import "Announcements.ow"
+
+# Discord sends member.permissions as a decimal string. Avoid overflow on
+# 64-bit permission sets: 10000 is divisible by 16, so the low four decimal
+# digits are sufficient for checking the Administrator bit (0x8).
+fn christmas_inventory_admin(db ptr,event ptr) -> int:
+  set permissions: system_json_string(ow_sys_json_get(event,"member"),"permissions")
+  set stmt: ow_sys_sqlite_prepare(db,"SELECT CASE WHEN length(?) BETWEEN 1 AND 20 AND ? NOT GLOB '*[^0-9]*' AND (CAST(substr(?,-4) AS INTEGER) & 8)=8 THEN 1 ELSE 0 END")
+  if: stmt == native_null()
+    return: 0
+  set bound: ow_sys_sqlite_bind_text(stmt,1,permissions)
+  set bound: bound+ow_sys_sqlite_bind_text(stmt,2,permissions)
+  set bound: bound+ow_sys_sqlite_bind_text(stmt,3,permissions)
+  set allowed: 0
+  if: bound == 0
+    if: ow_sys_sqlite_step(stmt) == 100
+      set allowed: ow_sys_sqlite_int(stmt,0)
+  call: ow_sys_sqlite_finalize(stmt)
+  return: allowed
+
+fn christmas_showrewards_schema() -> string:
+  return: "{\"name\":\"showrewards\",\"description\":\"Inspect a member's Christmas inventory (administrators)\",\"type\":1,\"default_member_permissions\":\"8\",\"dm_permission\":false,\"options\":[{\"type\":6,\"name\":\"user\",\"description\":\"Member whose rewards you want to inspect\",\"required\":true},{\"type\":4,\"name\":\"page\",\"description\":\"Inventory page (15 records per page)\",\"required\":false,\"min_value\":1,\"max_value\":100000}]}"
+
+# This path executes SELECT only. It never writes claims, reward stock,
+# announcement state, or inventory records, even for an empty inventory.
+fn christmas_showrewards_page(doc ptr,db ptr,guild string,target string,page int) -> string:
+  if: page < 1
+    return: native_private_text("Invalid page number.")
+  if: page > 100000
+    return: native_private_text("Invalid page number.")
+  set prefix: "claims/"+guild+"/christmas-"+christmas_number(christmas_year(doc))+"/"+target+"/"
+  set stmt: ow_sys_sqlite_prepare(db,"SELECT json_extract(payload,'$.date'),json_extract(payload,'$.reward'),COALESCE(json_extract(payload,'$.bonus'),0),COUNT(*) OVER() FROM owcord_daily_records WHERE record_key LIKE lower(hex(?)) || '%' ORDER BY json_extract(payload,'$.date'),record_key LIMIT 15 OFFSET ?")
+  if: stmt == native_null()
+    return: native_private_text("Reward inventory temporarily unavailable.")
+  set bound: ow_sys_sqlite_bind_text(stmt,1,prefix)
+  set bound: bound+ow_sys_sqlite_bind_int(stmt,2,(page-1)*15)
+  if: bound != 0
+    call: ow_sys_sqlite_finalize(stmt)
+    return: native_private_text("Reward inventory temporarily unavailable.")
+  set status: ow_sys_sqlite_step(stmt)
+  set body: ""
+  set total: 0
+  while: status == 100
+    set day: system_text(ow_sys_sqlite_text(stmt,0))
+    set reward: system_text(ow_sys_sqlite_text(stmt,1))
+    set bonus: ow_sys_sqlite_int(stmt,2)
+    set total: ow_sys_sqlite_int(stmt,3)
+    set body: body+"\n"+day+" — "+reward
+    if: bonus == 1
+      set body: body+" (guaranteed draw)"
+    set status: ow_sys_sqlite_step(stmt)
+  set finish: ow_sys_sqlite_finalize(stmt)
+  if: status != 101
+    return: native_private_text("Reward inventory temporarily unavailable.")
+  if: finish != 0
+    return: native_private_text("Reward inventory temporarily unavailable.")
+  if: total == 0
+    if: page == 1
+      return: native_private_text("Christmas inventory for <@"+target+">: no recorded rewards.")
+    return: native_private_text("No records on this page. Try an earlier page.")
+  set pages: (total+14)/15
+  set header: "Christmas inventory for <@"+target+"> — "+christmas_number(total)+" records\nPage "+christmas_number(page)+"/"+christmas_number(pages)
+  return: "{\"flags\":64,\"allowed_mentions\":{\"parse\":[]},\"embeds\":[{\"title\":\"Christmas inventory\",\"description\":"+system_json_quote(header+body)+",\"color\":2263842}]}"
+
+fn christmas_showrewards(doc ptr,db ptr,guild string,event ptr) -> string:
+  if: system_json_string(event,"guild_id") != guild
+    return: ""
+  if: christmas_inventory_admin(db,event) != 1
+    return: native_private_text("Only server administrators can inspect another member's rewards.")
+  set options: ow_sys_json_get(ow_sys_json_get(event,"data"),"options")
+  set target: ""
+  set page: 1
+  set i: 0
+  while: i < ow_sys_json_size(options)
+    set opt: ow_sys_json_at(options,i)
+    set name: system_json_string(opt,"name")
+    if: name == "user"
+      if: system_json_int(opt,"type") == 6
+        set target: system_json_string(opt,"value")
+    else if: name == "page"
+      if: system_json_int(opt,"type") == 4
+        set page: system_json_int(opt,"value")
+    set i: i+1
+  if: christmas_announce_snowflake(db,target) != 1
+    return: native_private_text("Please select a valid Discord user.")
+  return: christmas_showrewards_page(doc,db,guild,target,page)
